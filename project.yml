@@ -1,0 +1,19 @@
+name: DCamera
+options: { bundleIdPrefix: tech.dafadipa }
+targets:
+  DCamera:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [DCamera]
+    settings:
+      base:
+        PRODUCT_NAME: DCamera
+        PRODUCT_BUNDLE_IDENTIFIER: tech.dafadipa.dcamera
+        INFOPLIST_KEY_NSCameraUsageDescription: "Akses kamera DCamera"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Akses mikrofon DCamera"
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Simpan foto dan video MP4"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+        CODE_SIGNING_ALLOWED: NO

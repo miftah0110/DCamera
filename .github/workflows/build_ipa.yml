@@ -1,0 +1,11 @@
+name: Build DCamera IPA
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - run: xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -archivePath build/DCamera.xcarchive archive CODE_SIGNING_ALLOWED=NO && mkdir -p Payload && cp -r build/DCamera.xcarchive/Products/Applications/DCamera.app Payload/ && zip -r DCamera.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: DCamera-iOS-IPA, path: DCamera.ipa }
