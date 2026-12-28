@@ -1,38 +1,86 @@
 import SwiftUI
 struct ContentView: View {
     @StateObject private var cam = CameraEngine()
-    @State private var focusPt: CGPoint? = nil
-    @State private var showLut = false
+    @State private var focusPt: CGPoint? = nil; @State private var showDrawer = false; @State private var showGrid = false
+    @State private var ratioIdx = 0; @State private var timerSec = 0; @State private var countdown = 0
+    @State private var wheelExpanded = false; @State private var dragStartZoom: CGFloat = 1.0; @State private var padOffset: CGSize = .zero
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let img = cam.previewImage { Image(uiImage: img).resizable().scaledToFill().ignoresSafeArea().onTapGesture { loc in focusPt = loc; cam.focusAt(CGPoint(x: loc.x / UIScreen.main.bounds.width, y: loc.y / UIScreen.main.bounds.height)) } }
-            if let pt = focusPt { HStack(spacing: 6) { Rectangle().stroke(Color.yellow, lineWidth: 1.5).frame(width: 70, height: 70); Image(systemName: "sun.max.fill").foregroundColor(.yellow) }.position(pt).onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { focusPt = nil } } }
-            VStack {
-                HStack {
-                    Button(cam.waHdMode ? "WA HD .MP4" : "MASTER") { cam.waHdMode.toggle() }.font(.caption2.bold()).padding(.horizontal, 10).padding(.vertical, 5).background(cam.waHdMode ? Color.green : Color.yellow).foregroundColor(.black).cornerRadius(8)
-                    Button("1080p • \(cam.targetFPS)") { cam.setFPS(cam.targetFPS == 60 ? 24 : 60) }.font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5).background(.ultraThinMaterial).cornerRadius(8)
+            if let img = cam.previewImage {
+                Image(uiImage: img).resizable().scaledToFill().ignoresSafeArea()
+                    .gesture(MagnificationGesture().onChanged { val in wheelExpanded = true; cam.setZoom(dragStartZoom * val) }.onEnded { _ in dragStartZoom = cam.zoomFactor; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { wheelExpanded = false } })
+                    .onTapGesture { loc in focusPt = loc; cam.focusAt(CGPoint(x: loc.x / UIScreen.main.bounds.width, y: loc.y / UIScreen.main.bounds.height)); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { focusPt = nil } }
+            }
+            if showGrid {
+                VStack { Spacer(); Divider().background(.white.opacity(0.3)); Spacer(); Divider().background(.white.opacity(0.3)); Spacer() }
+                HStack { Spacer(); Divider().background(.white.opacity(0.3)); Spacer(); Divider().background(.white.opacity(0.3)); Spacer() }
+            }
+            if ratioIdx == 2 || cam.currentMode == .cinematic { VStack { Rectangle().fill(.black).frame(height: 68); Spacer(); Rectangle().fill(.black).frame(height: 68) }.ignoresSafeArea().allowsHitTesting(false) }
+            if let pt = focusPt { HStack(spacing: 6) { Rectangle().stroke(Color.yellow, lineWidth: 1.5).frame(width: 72, height: 72); Image(systemName: "sun.max.fill").foregroundColor(.yellow) }.position(pt) }
+            if countdown > 0 { Text("\(countdown)").font(.system(size: 68, weight: .bold)).foregroundColor(.white).shadow(radius: 10) }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button { cam.toggleFlash() } label: { Image(systemName: cam.flashOn ? "bolt.fill" : "bolt.slash.fill").font(.system(size: 13, weight: .bold)).foregroundColor(cam.flashOn ? .black : .white).frame(width: 32, height: 32).background(cam.flashOn ? Color.yellow : Color.black.opacity(0.55)).clipShape(Circle()) }
+                    Button { cam.toggleNightVideo() } label: { Image(systemName: cam.nightVideoMode ? "moon.fill" : "moon").font(.system(size: 13, weight: .bold)).foregroundColor(cam.nightVideoMode ? .black : .yellow).frame(width: 32, height: 32).background(cam.nightVideoMode ? Color.yellow : Color.black.opacity(0.55)).clipShape(Circle()) }
                     Spacer()
-                    Button { showLut.toggle() } label: { Image(systemName: "camera.filters").foregroundColor(showLut ? .yellow : .white).padding(8).background(.ultraThinMaterial).clipShape(Circle()) }
-                }.padding(.horizontal, 16).padding(.top, 8)
-                if cam.isRecording { Text(String(format: "%02d:%02d", cam.recordSeconds/60, cam.recordSeconds%60)).font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 4).background(Color.red).cornerRadius(6) }
-                if !cam.statusToast.isEmpty { Text(cam.statusToast).font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 5).background(Color.black.opacity(0.8)).foregroundColor(.yellow).cornerRadius(14) }
+                    if cam.isRecording { Text(String(format: "%02d:%02d", cam.recordSeconds / 60, cam.recordSeconds % 60)).font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 4).background(Color.red).cornerRadius(10) }
+                    Spacer()
+                    Button(cam.is4K ? "4K" : "HD") { cam.is4K.toggle() }.font(.caption.bold()).padding(.horizontal, 9).padding(.vertical, 5).background(.ultraThinMaterial).cornerRadius(12)
+                    Button("\(cam.targetFPS)") { cam.setFPS(cam.targetFPS == 60 ? 30 : 60) }.font(.caption.bold()).padding(.horizontal, 9).padding(.vertical, 5).background(.ultraThinMaterial).cornerRadius(12)
+                    Button { withAnimation { showDrawer.toggle() } } label: { Image(systemName: showDrawer ? "chevron.down" : "chevron.up").font(.system(size: 12, weight: .bold)).frame(width: 32, height: 32).background(.ultraThinMaterial).clipShape(Circle()) }
+                }.padding(.horizontal, 14).padding(.top, 6)
+                if !cam.statusToast.isEmpty { Text(cam.statusToast).font(.caption.bold()).padding(.horizontal, 14).padding(.vertical, 5).background(.black.opacity(0.8)).foregroundColor(.yellow).cornerRadius(14) }
                 Spacer()
-                if showLut { ScrollView(.horizontal, showsIndicators: false) { HStack { ForEach(LutPreset.allCases, id: \.self) { l in Button(l.rawValue) { cam.currentLut = l }.font(.caption2.bold()).padding(.horizontal, 10).padding(.vertical, 5).background(cam.currentLut == l ? Color.yellow : Color.black.opacity(0.6)).foregroundColor(cam.currentLut == l ? .black : .white).cornerRadius(12) } }.padding(.horizontal) } }
-                if cam.currentMode == .cinematic { HStack { Text("f/\(String(format: "%.1f", cam.apertureBlur))").font(.caption.bold()).foregroundColor(.yellow); Slider(value: $cam.apertureBlur, in: 1.4...8.0).tint(.yellow) }.padding(.horizontal, 20).padding(.vertical, 4).background(.ultraThinMaterial).cornerRadius(12).padding(.horizontal) }
+                if showDrawer {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 18) {
+                            Button { showGrid.toggle() } label: { VStack(spacing: 3) { Image(systemName: "grid").frame(width: 34, height: 34).background(showGrid ? Color.yellow : Color.white.opacity(0.12)).foregroundColor(showGrid ? .black : .white).clipShape(Circle()); Text("Grid").font(.caption2) } }
+                            Button { ratioIdx = (ratioIdx + 1) % 3 } label: { VStack(spacing: 3) { Text(["16:9","4:3","2.39:1"][ratioIdx]).font(.caption2.bold()).frame(width: 44, height: 34).background(ratioIdx == 2 ? Color.yellow : Color.white.opacity(0.12)).foregroundColor(ratioIdx == 2 ? .black : .white).cornerRadius(17); Text("Rasio").font(.caption2) } }
+                            Button { timerSec = timerSec == 0 ? 3 : timerSec == 3 ? 10 : 0 } label: { VStack(spacing: 3) { Image(systemName: "timer").frame(width: 34, height: 34).background(timerSec > 0 ? Color.yellow : Color.white.opacity(0.12)).foregroundColor(timerSec > 0 ? .black : .white).clipShape(Circle()); Text(timerSec == 0 ? "Off" : "\(timerSec)d").font(.caption2) } }
+                            VStack(spacing: 3) { Text("f/\(String(format: "%.1f", cam.apertureBlur))").font(.caption2.bold()).frame(width: 44, height: 34).background(Color.yellow).foregroundColor(.black).cornerRadius(17); Text("Bokeh").font(.caption2) }
+                        }
+                        HStack(spacing: 10) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [.orange.opacity(0.45), .blue.opacity(0.4)], startPoint: .topTrailing, endPoint: .bottomLeading)).frame(width: 72, height: 72).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.25), lineWidth: 1))
+                                Circle().fill(Color.yellow).frame(width: 14, height: 14).overlay(Circle().stroke(.white, lineWidth: 2)).offset(padOffset)
+                            }.gesture(DragGesture(minimumDistance: 0).onChanged { g in let x = max(-28, min(28, g.translation.width)), y = max(-28, min(28, g.translation.height)); padOffset = CGSize(width: x, height: y); cam.padWarm = Float((x + 28) / 56); cam.padContrast = Float(1.22 - ((y + 28) / 56) * 0.42) })
+                            VStack(spacing: 6) {
+                                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { ForEach(LutPreset.allCases, id: \.self) { l in Button(l.rawValue) { cam.currentLut = l }.font(.caption2.bold()).padding(.horizontal, 10).padding(.vertical, 5).background(cam.currentLut == l ? Color.yellow : Color.white.opacity(0.12)).foregroundColor(cam.currentLut == l ? .black : .white).cornerRadius(12) } } }
+                                HStack { Text("☀️ EV").font(.caption2).foregroundColor(.yellow); Slider(value: Binding(get: { cam.exposureBias }, set: { cam.setExposure($0) }), in: -2...2).tint(.yellow) }
+                                HStack { Text("f/").font(.caption2).foregroundColor(.yellow); Slider(value: $cam.apertureBlur, in: 1.4...8.0).tint(.yellow) }
+                            }
+                        }
+                    }.padding(10).background(.ultraThinMaterial).cornerRadius(18).padding(.horizontal, 12)
+                }
                 if cam.currentMode == .pro {
                     VStack(spacing: 4) {
                         HStack { Text("ISO \(Int(cam.isoValue))").font(.caption2); Slider(value: $cam.isoValue, in: 32...1600, onEditingChanged: { _ in cam.applyPro() }).tint(.yellow) }
                         HStack { Text("1/\(Int(cam.shutterDenominator))s").font(.caption2); Slider(value: $cam.shutterDenominator, in: 24...250, onEditingChanged: { _ in cam.applyPro() }).tint(.yellow) }
-                    }.padding(8).background(.ultraThinMaterial).cornerRadius(12).padding(.horizontal)
+                    }.padding(8).background(.ultraThinMaterial).cornerRadius(14).padding(.horizontal, 14)
                 }
-                HStack { Image(systemName: "sun.min").foregroundColor(.yellow); Slider(value: Binding(get: { cam.exposureBias }, set: { cam.setExposure($0) }), in: -2...2).tint(.yellow) }.padding(.horizontal, 28)
-                HStack(spacing: 12) { ForEach([0.5, 1.0, 2.0, 3.0], id: \.self) { z in Button(z == 0.5 ? "0.5" : "\(Int(z))x") { cam.setZoom(z) }.font(.caption.bold()).frame(width: 34, height: 34).background(abs(cam.zoomFactor - z) < 0.1 ? Color.yellow : Color.black.opacity(0.6)).foregroundColor(abs(cam.zoomFactor - z) < 0.1 ? .black : .white).clipShape(Circle()) } }
-                HStack(spacing: 18) { ForEach(CamMode.allCases, id: \.self) { m in Button(m.rawValue) { cam.currentMode = m }.font(.caption.bold()).foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.7)) } }.padding(.vertical, 6)
-                Button { cam.currentMode == .foto ? cam.capturePhoto() : cam.toggleRecord() } label: {
-                    ZStack { Circle().stroke(.white, lineWidth: 4).frame(width: 72, height: 72); if cam.currentMode == .foto { Circle().fill(.white).frame(width: 60, height: 60) } else { RoundedRectangle(cornerRadius: cam.isRecording ? 8 : 30).fill(.red).frame(width: cam.isRecording ? 30 : 60, height: cam.isRecording ? 30 : 60) } }
-                }.padding(.bottom, 16)
+                ZStack {
+                    if wheelExpanded {
+                        ZStack {
+                            Circle().fill(.ultraThinMaterial).overlay(Circle().stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.1)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)).frame(width: 340, height: 340).offset(y: 132)
+                            ForEach(0..<31, id: .self) { i in let zVal = 0.5 + Double(i) * 0.1; let angle = (zVal - Double(cam.zoomFactor)) * 26.0; Rectangle().fill(i % 5 == 0 ? Color.white : Color.white.opacity(0.4)).frame(width: i % 5 == 0 ? 2 : 1, height: i % 5 == 0 ? 15 : 9).offset(y: -158).rotationEffect(.degrees(angle)).offset(y: 132) }
+                            VStack(spacing: 2) { Rectangle().fill(Color.yellow).frame(width: 2.5, height: 16); Text(String(format: "%.1fx", cam.zoomFactor)).font(.system(size: 14, weight: .heavy)).foregroundColor(.yellow) }.offset(y: -14)
+                        }.frame(height: 82).clipped()
+                    } else {
+                        HStack(spacing: 10) { ForEach([0.5, 1.0, 2.0, 3.5], id: \.self) { z in Button(z == 0.5 ? "0.5" : z == 3.5 ? "3.5" : "\(Int(z))x") { dragStartZoom = z; cam.setZoom(z) }.font(.caption.bold()).frame(width: 35, height: 35).background(abs(cam.zoomFactor - z) < 0.15 ? Color.white.opacity(0.24) : Color.white.opacity(0.08)).foregroundColor(abs(cam.zoomFactor - z) < 0.15 ? .yellow : .white).clipShape(Circle()) } }.padding(.horizontal, 10).padding(.vertical, 5).background(.ultraThinMaterial).cornerRadius(22)
+                    }
+                }.gesture(DragGesture(minimumDistance: 5).onChanged { g in wheelExpanded = true; cam.setZoom(dragStartZoom - (g.translation.width / 75.0)) }.onEnded { _ in dragStartZoom = cam.zoomFactor; DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { wheelExpanded = false } })
+                HStack(spacing: 16) { ForEach(CamMode.allCases, id: .self) { m in Button(m.rawValue) { cam.currentMode = m; if m == .cinematic || m == .pro || m == .portrait { showDrawer = true } }.font(.caption.bold()).foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.65)) } }.padding(.vertical, 4)
+                HStack {
+                    Group { if let th = cam.lastThumb { Image(uiImage: th).resizable().scaledToFill() } else { Image(systemName: "photo.on.rectangle").foregroundColor(.white.opacity(0.7)) } }.frame(width: 44, height: 44).background(Color.white.opacity(0.15)).cornerRadius(12).clipped()
+                    Spacer()
+                    Button { if timerSec > 0 && !cam.isRecording { countdown = timerSec; Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { t in countdown -= 1; if countdown <= 0 { t.invalidate(); runCapture() } } } else { runCapture() } } label: { ZStack { Circle().stroke(.white, lineWidth: 3.5).frame(width: 72, height: 72); if cam.currentMode == .foto || cam.currentMode == .portrait { Circle().fill(.white).frame(width: 58, height: 58) } else { RoundedRectangle(cornerRadius: cam.isRecording ? 8 : 29).fill(.red).frame(width: cam.isRecording ? 28 : 58, height: cam.isRecording ? 28 : 58) } } }
+                    Spacer()
+                    Button { cam.flipCamera() } label: { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 18)).foregroundColor(.white).frame(width: 44, height: 44).background(.ultraThinMaterial).clipShape(Circle()) }
+                }.padding(.horizontal, 24).padding(.bottom, 14)
             }
         }
     }
+    private func runCapture() { if cam.currentMode == .foto || cam.currentMode == .portrait { cam.capturePhoto() } else { cam.toggleRecord() } }
 }

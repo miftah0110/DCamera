@@ -2,7 +2,7 @@ name: Build DCamera IPA
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-13
     steps:
       - uses: actions/checkout@v4
       - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
