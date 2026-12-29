@@ -118,6 +118,16 @@ struct ContentView: View {
                     .background(cam.nightVideoMode ? Color.yellow : Color.white.opacity(0.14))
                     .clipShape(Circle())
             }
+            if cam.currentMode == .foto || cam.currentMode == .portrait {
+                Button { cam.livePhotoOn.toggle() } label: {
+                    Image(systemName: cam.livePhotoOn ? "livephoto" : "livephoto.slash")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(cam.livePhotoOn ? .black : .white)
+                        .frame(width: 32, height: 32)
+                        .background(cam.livePhotoOn ? Color.yellow : Color.white.opacity(0.14))
+                        .clipShape(Circle())
+                }
+            }
             Spacer()
             if cam.isRecording {
                 Text(String(format: "%02d:%02d", cam.recordSeconds / 60, cam.recordSeconds % 60))
