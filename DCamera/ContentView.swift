@@ -141,10 +141,27 @@ struct ContentView: View {
                     .font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Color.red).foregroundColor(.white).cornerRadius(8)
             }
-            Button(cam.is4K ? "4K" : "HD") { cam.is4K.toggle() }
-                .font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
-            Button("\(cam.targetFPS)") { cam.setFPS(cam.targetFPS == 60 ? 30 : 60) }
-                .font(.system(size: 10, weight: .heavy)).foregroundColor(.yellow)
+            Button {
+                cam.resMode = (cam.resMode + 1) % 3
+            } label: {
+                Text(["HD", "2K", "4K"][cam.resMode])
+                    .font(.system(size: 11, weight: .heavy))
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(Color.white.opacity(0.16))
+                    .foregroundColor(cam.resMode > 0 ? .yellow : .white)
+                    .cornerRadius(8)
+            }
+            Button {
+                let nextFps = cam.targetFPS == 60 ? 24 : (cam.targetFPS == 24 ? 30 : 60)
+                cam.setFPS(nextFps)
+            } label: {
+                Text("\(cam.targetFPS)")
+                    .font(.system(size: 11, weight: .heavy))
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(Color.white.opacity(0.16))
+                    .foregroundColor(.yellow)
+                    .cornerRadius(8)
+            }
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 6)
     }
@@ -201,8 +218,12 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
+        .onLongPressGesture(minimumDuration: 0.15) {
+            dragStartZoom = cam.zoomFactor
+            withAnimation(.easeOut(duration: 0.15)) { wheelExpanded = true }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 2)
                 .onChanged { g in
                     if !wheelExpanded { withAnimation(.easeOut(duration: 0.15)) { wheelExpanded = true } }
                     if abs(g.translation.width) > 2 {

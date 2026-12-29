@@ -12,14 +12,14 @@ enum LutPreset: String, CaseIterable { case natural = "Standard", aiSplash = "AI
 
 class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     @Published var currentMode: CamMode = .foto; @Published var currentLut: LutPreset = .natural
-    @Published var zoomFactor: CGFloat = 1.0; @Published var targetFPS: Int = 60; @Published var is4K: Bool = false
+    @Published var zoomFactor: CGFloat = 1.0; @Published var targetFPS: Int = 60; @Published var resMode: Int = 0
     @Published var nightVideoMode: Bool = false; @Published var flashOn: Bool = false; @Published var isFrontCam: Bool = false
     @Published var livePhotoOn: Bool = true; @Published var focusPeakingOn: Bool = false; @Published var zebraOn: Bool = false; @Published var aiProPlusOn: Bool = true; @Published var aiFaceTrackOn: Bool = true
     @Published var apertureBlur: Float = 2.0; @Published var exposureBias: Float = 0.0; @Published var padWarm: Float = 0.0; @Published var padContrast: Float = 1.0
     @Published var isoValue: Float = 100; @Published var shutterDenominator: Double = 120; @Published var wbKelvin: Float = 5500
     @Published var isRecording: Bool = false; @Published var isPaused: Bool = false; @Published var recordSeconds: Int = 0
     @Published var rollAngle: Double = 0.0; @Published var trackedFaceBox: CGRect? = nil
-    @Published var aiPreviewImage: UIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
+    var latestGPUCI: CIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
 
     let session = AVCaptureSession(); private var videoDevice: AVCaptureDevice?
     private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput(); private var latestFrontCI: CIImage?
@@ -30,7 +30,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     private var started = false; private var frameTick = 0; private var outURL: URL?; private var timer: Timer?; private var lastCI: CIImage?
 
     override init() {
-        super.init(); segReq.qualityLevel = .balanced; segReq.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        super.init(); segReq.qualityLevel = .fast; segReq.outputPixelFormat = kCVPixelFormatType_OneComponent8
         if motion.isDeviceMotionAvailable { motion.deviceMotionUpdateInterval = 0.25; motion.startDeviceMotionUpdates(to: .main) { [weak self] d, _ in if let g = d?.gravity { let a = atan2(g.x, -g.y) * 180.0 / .pi; if abs((self?.rollAngle ?? 0) - a) > 0.6 { self?.rollAngle = a } } } }
         configureSession()
     }
@@ -125,7 +125,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             DispatchQueue.main.async { self.isRecording = false; self.isPaused = false; self.timer?.invalidate() }
             queue.async { guard let w = self.writer, let u = self.outURL else { return }; self.vIn?.markAsFinished(); self.aIn?.markAsFinished(); w.finishWriting { PHPhotoLibrary.shared().performChanges({ PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: u) }) { ok, _ in DispatchQueue.main.async { self.statusToast = ok ? "MP4 Tersimpan!" : "Gagal"; DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.statusToast = "" } } } }; self.writer = nil }
         } else {
-            queue.async { let u = FileManager.default.temporaryDirectory.appendingPathComponent("DCam17_\(Int(Date().timeIntervalSince1970)).mp4"); try? FileManager.default.removeItem(at: u); guard let w = try? AVAssetWriter(outputURL: u, fileType: .mp4) else { return }; let br = self.is4K ? 42_000_000 : 14_000_000; let wO = self.is4K ? 2160 : 1080; let hO = self.is4K ? 3840 : 1920; let vi = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: wO, AVVideoHeightKey: hO, AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: br, AVVideoMaxKeyFrameIntervalKey: self.targetFPS, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel]]); vi.expectsMediaDataInRealTime = true; let ad = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vi, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: wO, kCVPixelBufferHeightKey as String: hO]); let ai = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128000]); ai.expectsMediaDataInRealTime = true; if w.canAdd(vi) { w.add(vi) }; if w.canAdd(ai) { w.add(ai) }; w.startWriting(); self.writer = w; self.vIn = vi; self.aIn = ai; self.adaptor = ad; self.outURL = u; self.started = false; DispatchQueue.main.async { self.isRecording = true; self.isPaused = false; self.recordSeconds = 0; self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in if !self.isPaused { self.recordSeconds += 1 } } } }
+            queue.async { let u = FileManager.default.temporaryDirectory.appendingPathComponent("DCam17_\(Int(Date().timeIntervalSince1970)).mp4"); try? FileManager.default.removeItem(at: u); guard let w = try? AVAssetWriter(outputURL: u, fileType: .mp4) else { return }; let br = self.resMode == 2 ? 42_000_000 : (self.resMode == 1 ? 24_000_000 : 14_000_000); let wO = self.resMode == 2 ? 2160 : (self.resMode == 1 ? 1440 : 1080); let hO = self.resMode == 2 ? 3840 : (self.resMode == 1 ? 2560 : 1920); let vi = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: wO, AVVideoHeightKey: hO, AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: br, AVVideoMaxKeyFrameIntervalKey: self.targetFPS, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel]]); vi.expectsMediaDataInRealTime = true; let ad = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vi, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: wO, kCVPixelBufferHeightKey as String: hO]); let ai = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128000]); ai.expectsMediaDataInRealTime = true; if w.canAdd(vi) { w.add(vi) }; if w.canAdd(ai) { w.add(ai) }; w.startWriting(); self.writer = w; self.vIn = vi; self.aIn = ai; self.adaptor = ad; self.outURL = u; self.started = false; DispatchQueue.main.async { self.isRecording = true; self.isPaused = false; self.recordSeconds = 0; self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in if !self.isPaused { self.recordSeconds += 1 } } } }
         }
     }
     func captureOutput(_ output: AVCaptureOutput, didOutput sb: CMSampleBuffer, from conn: AVCaptureConnection) {
@@ -190,14 +190,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
                 displayImg = zb.outputImage ?? displayImg
             }
         }
-        if self.currentMode == .cinematic || self.currentMode == .portrait || self.currentLut != .natural {
-            if let cg = self.ciContext.createCGImage(displayImg, from: ext) {
-                let ui = UIImage(cgImage: cg)
-                DispatchQueue.main.async { self.aiPreviewImage = ui }
-            }
-        } else if self.aiPreviewImage != nil {
-            DispatchQueue.main.async { self.aiPreviewImage = nil }
-        }
+        self.latestGPUCI = displayImg
         if isRecording, !isPaused, let w = writer, let vi = vIn, let ad = adaptor { if !started { w.startSession(atSourceTime: pts); started = true }; if vi.isReadyForMoreMediaData, let p = ad.pixelBufferPool { var dst: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, p, &dst); if let d = dst { ciContext.render(img, to: d); ad.append(d, withPresentationTime: pts) } } }
     }
 }
