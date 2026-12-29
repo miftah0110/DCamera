@@ -322,8 +322,10 @@ struct ContentView: View {
         HStack(spacing: 16) {
             ForEach(CamMode.allCases, id: \.self) { m in
                 Button(m.rawValue) {
+                    let wasDual = (cam.currentMode == .dual)
                     cam.currentMode = m
                     showDrawer = false
+                    if (m == .dual) != wasDual { cam.configureSession() }
                 }
                 .font(.caption.bold())
                 .foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.65))

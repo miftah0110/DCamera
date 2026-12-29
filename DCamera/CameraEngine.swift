@@ -7,7 +7,7 @@ import CoreMotion
 import Photos
 import UIKit
 
-enum CamMode: String, CaseIterable { case foto = "FOTO", portrait = "PORTRAIT", cinematic = "CINEMATIC", video = "VIDEO", pro = "PRO" }
+enum CamMode: String, CaseIterable { case foto = "FOTO", portrait = "PORTRAIT", cinematic = "CINEMATIC", video = "VIDEO", dual = "DUAL", pro = "PRO" }
 enum LutPreset: String, CaseIterable { case natural = "Standard", tealOrange = "Teal & Orange", kodak = "Kodak Gold", moody = "Moody Dark", vibrant = "Vibrant", flatLog = "Apple Log" }
 
 class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
@@ -22,7 +22,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     @Published var previewImage: UIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
 
     private var session: AVCaptureSession?; private var videoDevice: AVCaptureDevice?
-    private let videoOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput()
+    private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput(); private var latestFrontCI: CIImage?
     private let queue = DispatchQueue(label: "dcamera.q", qos: .userInteractive); private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private let segReq = VNGeneratePersonSegmentationRequest(); private let faceReq = VNDetectFaceRectanglesRequest()
     private let motion = CMMotionManager()
@@ -36,9 +36,36 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     }
     func configureSession() {
         queue.async {
-            self.session?.stopRunning(); let s = AVCaptureSession(); s.beginConfiguration(); s.sessionPreset = .hd1920x1080
-            let dev = self.isFrontCam ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) : (AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back))
-            if let d = dev, let inp = try? AVCaptureDeviceInput(device: d), s.canAddInput(inp) { s.addInput(inp); self.videoDevice = d; self.applyFPSLocked(d, fps: self.targetFPS) }
+            self.session?.stopRunning()
+            let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported
+            let s: AVCaptureSession = isDual ? AVCaptureMultiCamSession() : AVCaptureSession()
+            s.beginConfiguration()
+            if !isDual { s.sessionPreset = .hd1920x1080 }
+            let dev = (self.isFrontCam && !isDual) ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) : (isDual ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) : (AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)))
+            if let d = dev, let inp = try? AVCaptureDeviceInput(device: d), s.canAddInput(inp) {
+                if isDual { s.addInputWithNoConnections(inp) } else { s.addInput(inp) }
+                self.videoDevice = d; if !isDual { self.applyFPSLocked(d, fps: self.targetFPS) }
+                if isDual, let port = inp.ports(for: .video, sourceDeviceType: d.deviceType, sourceDevicePosition: .back).first {
+                    self.videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                    self.videoOutput.setSampleBufferDelegate(self, queue: self.queue)
+                    if s.canAddOutput(self.videoOutput) { s.addOutputWithNoConnections(self.videoOutput) }
+                    let conn = AVCaptureConnection(inputPorts: [port], output: self.videoOutput)
+                    if conn.isVideoOrientationSupported { conn.videoOrientation = .portrait }
+                    if s.canAddConnection(conn) { s.addConnection(conn) }
+                }
+            }
+            if isDual, let fDev = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front), let fInp = try? AVCaptureDeviceInput(device: fDev), s.canAddInput(fInp) {
+                s.addInputWithNoConnections(fInp)
+                if let fPort = fInp.ports(for: .video, sourceDeviceType: fDev.deviceType, sourceDevicePosition: .front).first {
+                    self.frontOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                    self.frontOutput.setSampleBufferDelegate(self, queue: self.queue)
+                    if s.canAddOutput(self.frontOutput) { s.addOutputWithNoConnections(self.frontOutput) }
+                    let fConn = AVCaptureConnection(inputPorts: [fPort], output: self.frontOutput)
+                    if fConn.isVideoOrientationSupported { fConn.videoOrientation = .portrait }
+                    if fConn.isVideoMirrored == false && fConn.isVideoMirroringSupported { fConn.isVideoMirrored = true }
+                    if s.canAddConnection(fConn) { s.addConnection(fConn) }
+                }
+            }
             if let m = AVCaptureDevice.default(for: .audio), let ai = try? AVCaptureDeviceInput(device: m), s.canAddInput(ai) { s.addInput(ai) }
             self.videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]; self.videoOutput.setSampleBufferDelegate(self, queue: self.queue); self.videoOutput.alwaysDiscardsLateVideoFrames = true
             if s.canAddOutput(self.videoOutput) { s.addOutput(self.videoOutput) }
@@ -73,6 +100,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     }
     func captureOutput(_ output: AVCaptureOutput, didOutput sb: CMSampleBuffer, from conn: AVCaptureConnection) {
         let pts = CMSampleBufferGetPresentationTimeStamp(sb); if output == audioOutput { if isRecording, !isPaused, started, let a = aIn, a.isReadyForMoreMediaData { a.append(sb) }; return }
+        if output == frontOutput { if let fpb = CMSampleBufferGetImageBuffer(sb) { self.latestFrontCI = CIImage(cvPixelBuffer: fpb) }; return }
         guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }; var img = CIImage(cvPixelBuffer: pb)
         if aiFaceTrackOn, (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([faceReq])) != nil { let box = faceReq.results?.first?.boundingBox; DispatchQueue.main.async { self.trackedFaceBox = box } } else { DispatchQueue.main.async { self.trackedFaceBox = nil } }
         if (currentMode == .cinematic || currentMode == .portrait), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([segReq])) != nil, let m = segReq.results?.first?.pixelBuffer { let mCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: img.extent.width / CGFloat(CVPixelBufferGetWidth(m)), y: img.extent.height / CGFloat(CVPixelBufferGetHeight(m)))); let b = CIFilter.blendWithMask(); b.inputImage = img; b.backgroundImage = img.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2.0, (9.0 - apertureBlur) * 3.2))).cropped(to: img.extent); b.maskImage = mCI; if let o = b.outputImage { img = o } }
@@ -90,6 +118,15 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         case .natural: break
         }
         self.lastCI = img; let ext = img.extent.isInfinite ? CGRect(x: 0, y: 0, width: 1080, height: 1920) : img.extent
+        if currentMode == .dual, let fCI = latestFrontCI {
+            let pipW = img.extent.width * 0.30
+            let scale = pipW / fCI.extent.width
+            let pipH = fCI.extent.height * scale
+            let pipX = img.extent.width - pipW - 42
+            let pipY = img.extent.height - pipH - 210
+            let scaledFront = fCI.transformed(by: CGAffineTransform(scaleX: scale, y: scale)).transformed(by: CGAffineTransform(translationX: pipX, y: pipY))
+            img = scaledFront.composited(over: img)
+        }
         var displayImg = img
         if focusPeakingOn, currentMode == .pro { let edges = CIFilter.edges(); edges.inputImage = img; edges.intensity = 6.0; if let eOut = edges.outputImage { displayImg = eOut.composited(over: img) } }
         if let cg = ciContext.createCGImage(displayImg, from: ext) { DispatchQueue.main.async { self.previewImage = UIImage(cgImage: cg) } }
