@@ -148,26 +148,41 @@ struct ContentView: View {
         return ZStack {
             if wheelExpanded {
                 ZStack {
+                    // Piringan setengah lingkaran gelap transparan khas kamera bawaan iPhone 11
+                    Circle()
+                        .fill(Color.black.opacity(0.68))
+                        .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                        .frame(width: 280, height: 280)
+                        .offset(y: 95)
+
+                    // Garis skala melingkar radial yang ikut berputar
                     ForEach(0..<31, id: \.self) { i in
                         let zVal = 0.5 + Double(i) * 0.1
-                        let angle = (zVal - Double(cam.zoomFactor)) * 22.0
-                        if abs(angle) <= 46 {
+                        let angle = (zVal - Double(cam.zoomFactor)) * 28.0
+                        if abs(angle) <= 68 {
                             Rectangle()
-                                .fill(i % 5 == 0 ? Color.white.opacity(0.95) : Color.white.opacity(0.38))
-                                .frame(width: i % 5 == 0 ? 1.8 : 1.0, height: i % 5 == 0 ? 15 : 8)
-                                .offset(y: -175)
+                                .fill(i % 5 == 0 ? Color.white : Color.white.opacity(0.4))
+                                .frame(width: i % 5 == 0 ? 1.8 : 1.0, height: i % 5 == 0 ? 13 : 7)
+                                .offset(y: -124)
                                 .rotationEffect(.degrees(angle))
-                                .offset(y: 165)
+                                .offset(y: 95)
                         }
                     }
+
+                    // Penunjuk kuning tengah & angka zoom melingkar
                     VStack(spacing: 1) {
-                        Rectangle().fill(Color.yellow).frame(width: 2.2, height: 16)
+                        Rectangle().fill(Color.yellow).frame(width: 2.2, height: 15)
                         Text(String(format: "%.1fx", cam.zoomFactor).replacingOccurrences(of: ".", with: ","))
-                            .font(.system(size: 13, weight: .heavy)).foregroundColor(.yellow)
-                        Text("\(mm)MM").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.7))
-                    }.offset(y: 14)
+                            .font(.system(size: 14, weight: .heavy))
+                            .foregroundColor(.yellow)
+                        Text("\(mm)MM")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.white.opacity(0.75))
+                    }
+                    .offset(y: -4)
                 }
-                .frame(height: 115)
+                .frame(height: 118)
+                .clipped()
             } else {
                 HStack(spacing: 14) {
                     ForEach([CGFloat(0.5), CGFloat(1.0), CGFloat(2.0), CGFloat(3.5)], id: \.self) { z in
@@ -182,14 +197,14 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity).contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: 0.15) {
+        .onLongPressGesture(minimumDuration: 0.12) {
             dragStartZoom = cam.zoomFactor
-            withAnimation(.easeOut(duration: 0.15)) { wheelExpanded = true }
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { wheelExpanded = true }
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 2)
                 .onChanged { g in
-                    if !wheelExpanded { withAnimation(.easeOut(duration: 0.15)) { wheelExpanded = true } }
+                    if !wheelExpanded { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { wheelExpanded = true } }
                     cam.setZoom(dragStartZoom - (g.translation.width / 110.0), smooth: false)
                 }
                 .onEnded { _ in
