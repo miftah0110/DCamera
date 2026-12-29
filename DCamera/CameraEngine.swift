@@ -77,15 +77,20 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     func flipCamera() { isFrontCam.toggle(); zoomFactor = 1.0; configureSession() }
     func toggleFlash() { queue.async { guard let d = self.videoDevice, d.hasTorch else { return }; try? d.lockForConfiguration(); let nx = !self.flashOn; d.torchMode = nx ? .on : .off; d.unlockForConfiguration(); DispatchQueue.main.async { self.flashOn = nx } } }
     func toggleNightVideo() { let nx = !nightVideoMode; DispatchQueue.main.async { self.nightVideoMode = nx }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if nx { d.setExposureModeCustom(duration: CMTime(value: 1, timescale: 24), iso: min(d.activeFormat.maxISO, max(d.activeFormat.minISO, Float(800)))) } else { d.exposureMode = .continuousAutoExposure }; d.unlockForConfiguration() } }
-    func setZoom(_ f: CGFloat) {
+    func setZoom(_ f: CGFloat, smooth: Bool = true) {
         let t = max(0.5, min(3.5, f))
         DispatchQueue.main.async { self.zoomFactor = t }
         queue.async {
             guard let d = self.videoDevice else { return }
             try? d.lockForConfiguration()
+            if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
             let mult: CGFloat = (d.deviceType == .builtInDualWideCamera) ? 2.0 : 1.0
-            let rawZ = t * mult
-            d.videoZoomFactor = max(d.minAvailableVideoZoomFactor, min(rawZ, min(d.maxAvailableVideoZoomFactor, 7.0)))
+            let rawZ = max(d.minAvailableVideoZoomFactor, min(t * mult, min(d.maxAvailableVideoZoomFactor, 7.0)))
+            if smooth {
+                d.ramp(toVideoZoomFactor: rawZ, withRate: 5.5)
+            } else {
+                d.videoZoomFactor = rawZ
+            }
             d.unlockForConfiguration()
         }
     }

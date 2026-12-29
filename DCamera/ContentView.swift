@@ -282,15 +282,27 @@ struct ContentView: View {
                 compactZoomPills
             }
         }
-        .gesture(
-            DragGesture(minimumDistance: 5)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
                 .onChanged { g in
-                    wheelExpanded = true
-                    cam.setZoom(dragStartZoom - (g.translation.width / 75.0))
+                    if !wheelExpanded {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { wheelExpanded = true }
+                    }
+                    if abs(g.translation.width) > 3 {
+                        cam.setZoom(dragStartZoom - (g.translation.width / 95.0), smooth: false)
+                    }
                 }
-                .onEnded { _ in
-                    dragStartZoom = cam.zoomFactor
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { wheelExpanded = false }
+                .onEnded { g in
+                    if abs(g.translation.width) <= 3 {
+                        // Ketukan singkat pada pil angka langsung zoom halus
+                        dragStartZoom = cam.zoomFactor
+                    } else {
+                        dragStartZoom = cam.zoomFactor
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                        withAnimation(.easeOut(duration: 0.2)) { wheelExpanded = false }
+                    }
                 }
         )
     }
