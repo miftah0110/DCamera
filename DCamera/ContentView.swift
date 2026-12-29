@@ -74,6 +74,8 @@ struct ContentView: View {
 
     private var overlayLayer: some View {
         ZStack {
+            Rectangle().fill(abs(cam.rollAngle) < 1.5 ? Color.yellow : Color.white.opacity(0.45)).frame(width: 90, height: 1.5).rotationEffect(.degrees(-cam.rollAngle))
+            if let fb = cam.trackedFaceBox { GeometryReader { geo in RoundedRectangle(cornerRadius: 8).stroke(Color.yellow.opacity(0.85), lineWidth: 1.5).frame(width: fb.width * geo.size.width, height: fb.height * geo.size.height).position(x: fb.midX * geo.size.width, y: (1 - fb.midY) * geo.size.height) }.allowsHitTesting(false) }
             if showGrid {
                 VStack { Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer() }
                 HStack { Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer() }
@@ -242,6 +244,11 @@ struct ContentView: View {
                 Text("1/\(Int(cam.shutterDenominator))s").font(.caption2)
                 Slider(value: $cam.shutterDenominator, in: 24...250, onEditingChanged: { _ in cam.applyPro() }).tint(.yellow)
             }
+            HStack {
+                Text("\(Int(cam.wbKelvin))K").font(.caption2)
+                Slider(value: $cam.wbKelvin, in: 2500...8500, onEditingChanged: { _ in cam.applyPro() }).tint(.yellow)
+                Button(cam.focusPeakingOn ? "PEAK ON" : "PEAK") { cam.focusPeakingOn.toggle() }.font(.caption2.bold()).padding(.horizontal, 8).padding(.vertical, 3).background(cam.focusPeakingOn ? Color.green : Color.white.opacity(0.15)).cornerRadius(8)
+            }
         }.padding(8).background(.ultraThinMaterial).cornerRadius(14).padding(.horizontal, 14)
     }
     private var zoomWheelView: some View {
@@ -348,6 +355,7 @@ struct ContentView: View {
                 }
             }
             Spacer()
+            if cam.isRecording { Button { cam.togglePause() } label: { Image(systemName: cam.isPaused ? "play.fill" : "pause.fill").font(.system(size: 16, weight: .bold)).foregroundColor(.yellow).frame(width: 44, height: 44).background(.ultraThinMaterial).clipShape(Circle()) } }
             Button { cam.flipCamera() } label: {
                 Image(systemName: "arrow.triangle.2.circlepath.camera")
                     .font(.system(size: 18)).foregroundColor(.white)
