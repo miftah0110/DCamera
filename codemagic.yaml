@@ -7,6 +7,7 @@ workflows:
         script: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
       - name: Build Unsigned IPA
         script: |
+          set -e
           xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -archivePath build/DCamera.xcarchive archive CODE_SIGNING_ALLOWED=NO
           mkdir -p Payload
           cp -r build/DCamera.xcarchive/Products/Applications/DCamera.app Payload/

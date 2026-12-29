@@ -14,10 +14,10 @@ struct ContentView: View {
                     .onTapGesture { loc in focusPt = loc; cam.focusAt(CGPoint(x: loc.x / UIScreen.main.bounds.width, y: loc.y / UIScreen.main.bounds.height)); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { focusPt = nil } }
             }
             if showGrid {
-                VStack { Spacer(); Divider().background(.white.opacity(0.3)); Spacer(); Divider().background(.white.opacity(0.3)); Spacer() }
-                HStack { Spacer(); Divider().background(.white.opacity(0.3)); Spacer(); Divider().background(.white.opacity(0.3)); Spacer() }
+                VStack { Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer() }
+                HStack { Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer(); Divider().background(Color.white.opacity(0.3)); Spacer() }
             }
-            if ratioIdx == 2 || cam.currentMode == .cinematic { VStack { Rectangle().fill(.black).frame(height: 68); Spacer(); Rectangle().fill(.black).frame(height: 68) }.ignoresSafeArea().allowsHitTesting(false) }
+            if ratioIdx == 2 || cam.currentMode == .cinematic { VStack { Rectangle().fill(Color.black).frame(height: 68); Spacer(); Rectangle().fill(Color.black).frame(height: 68) }.ignoresSafeArea().allowsHitTesting(false) }
             if let pt = focusPt { HStack(spacing: 6) { Rectangle().stroke(Color.yellow, lineWidth: 1.5).frame(width: 72, height: 72); Image(systemName: "sun.max.fill").foregroundColor(.yellow) }.position(pt) }
             if countdown > 0 { Text("\(countdown)").font(.system(size: 68, weight: .bold)).foregroundColor(.white).shadow(radius: 10) }
             VStack(spacing: 8) {
@@ -31,7 +31,7 @@ struct ContentView: View {
                     Button("\(cam.targetFPS)") { cam.setFPS(cam.targetFPS == 60 ? 30 : 60) }.font(.caption.bold()).padding(.horizontal, 9).padding(.vertical, 5).background(.ultraThinMaterial).cornerRadius(12)
                     Button { withAnimation { showDrawer.toggle() } } label: { Image(systemName: showDrawer ? "chevron.down" : "chevron.up").font(.system(size: 12, weight: .bold)).frame(width: 32, height: 32).background(.ultraThinMaterial).clipShape(Circle()) }
                 }.padding(.horizontal, 14).padding(.top, 6)
-                if !cam.statusToast.isEmpty { Text(cam.statusToast).font(.caption.bold()).padding(.horizontal, 14).padding(.vertical, 5).background(.black.opacity(0.8)).foregroundColor(.yellow).cornerRadius(14) }
+                if !cam.statusToast.isEmpty { Text(cam.statusToast).font(.caption.bold()).padding(.horizontal, 14).padding(.vertical, 5).background(Color.black.opacity(0.8)).foregroundColor(.yellow).cornerRadius(14) }
                 Spacer()
                 if showDrawer {
                     VStack(spacing: 10) {
@@ -44,8 +44,8 @@ struct ContentView: View {
                         HStack(spacing: 10) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [.orange.opacity(0.45), .blue.opacity(0.4)], startPoint: .topTrailing, endPoint: .bottomLeading)).frame(width: 72, height: 72).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.25), lineWidth: 1))
-                                Circle().fill(Color.yellow).frame(width: 14, height: 14).overlay(Circle().stroke(.white, lineWidth: 2)).offset(padOffset)
-                            }.gesture(DragGesture(minimumDistance: 0).onChanged { g in let x = max(-28, min(28, g.translation.width)), y = max(-28, min(28, g.translation.height)); padOffset = CGSize(width: x, height: y); cam.padWarm = Float((x + 28) / 56); cam.padContrast = Float(1.22 - ((y + 28) / 56) * 0.42) })
+                                Circle().fill(Color.yellow).frame(width: 14, height: 14).overlay(Circle().stroke(Color.white, lineWidth: 2)).offset(padOffset)
+                            }.gesture(DragGesture(minimumDistance: 0).onChanged { g in let x = max(CGFloat(-28), min(CGFloat(28), g.translation.width)), y = max(CGFloat(-28), min(CGFloat(28), g.translation.height)); padOffset = CGSize(width: x, height: y); cam.padWarm = Float((x + 28) / 56); cam.padContrast = Float(1.22 - ((y + 28) / 56) * 0.42) })
                             VStack(spacing: 6) {
                                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { ForEach(LutPreset.allCases, id: \.self) { l in Button(l.rawValue) { cam.currentLut = l }.font(.caption2.bold()).padding(.horizontal, 10).padding(.vertical, 5).background(cam.currentLut == l ? Color.yellow : Color.white.opacity(0.12)).foregroundColor(cam.currentLut == l ? .black : .white).cornerRadius(12) } } }
                                 HStack { Text("☀️ EV").font(.caption2).foregroundColor(.yellow); Slider(value: Binding(get: { cam.exposureBias }, set: { cam.setExposure($0) }), in: -2...2).tint(.yellow) }
@@ -75,7 +75,7 @@ struct ContentView: View {
                 HStack {
                     Group { if let th = cam.lastThumb { Image(uiImage: th).resizable().scaledToFill() } else { Image(systemName: "photo.on.rectangle").foregroundColor(.white.opacity(0.7)) } }.frame(width: 44, height: 44).background(Color.white.opacity(0.15)).cornerRadius(12).clipped()
                     Spacer()
-                    Button { if timerSec > 0 && !cam.isRecording { countdown = timerSec; Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { t in countdown -= 1; if countdown <= 0 { t.invalidate(); runCapture() } } } else { runCapture() } } label: { ZStack { Circle().stroke(.white, lineWidth: 3.5).frame(width: 72, height: 72); if cam.currentMode == .foto || cam.currentMode == .portrait { Circle().fill(.white).frame(width: 58, height: 58) } else { RoundedRectangle(cornerRadius: cam.isRecording ? 8 : 29).fill(.red).frame(width: cam.isRecording ? 28 : 58, height: cam.isRecording ? 28 : 58) } } }
+                    Button { if timerSec > 0 && !cam.isRecording { countdown = timerSec; Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { t in countdown -= 1; if countdown <= 0 { t.invalidate(); runCapture() } } } else { runCapture() } } label: { ZStack { Circle().stroke(Color.white, lineWidth: 3.5).frame(width: 72, height: 72); if cam.currentMode == .foto || cam.currentMode == .portrait { Circle().fill(Color.white).frame(width: 58, height: 58) } else { RoundedRectangle(cornerRadius: cam.isRecording ? 8 : 29).fill(Color.red).frame(width: cam.isRecording ? 28 : 58, height: cam.isRecording ? 28 : 58) } } }
                     Spacer()
                     Button { cam.flipCamera() } label: { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 18)).foregroundColor(.white).frame(width: 44, height: 44).background(.ultraThinMaterial).clipShape(Circle()) }
                 }.padding(.horizontal, 24).padding(.bottom, 14)
