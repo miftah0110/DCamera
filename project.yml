@@ -4,7 +4,7 @@ targets:
   DCamera:
     type: application
     platform: iOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "17.0"
     sources: [DCamera]
     settings:
       base:
