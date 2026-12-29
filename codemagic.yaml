@@ -9,9 +9,9 @@ workflows:
         script: |
           set -e
           set -o pipefail
-          xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -archivePath build/DCamera.xcarchive archive CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log || (echo "=== ERROR SWIFT ==="; grep -E "error:" build.log; exit 1)
+          xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -derivedDataPath build build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log || (echo "=== ERROR ==="; grep -E "error:" build.log; exit 1)
           mkdir -p Payload
-          cp -r build/DCamera.xcarchive/Products/Applications/DCamera.app Payload/
+          cp -r build/Build/Products/Release-iphoneos/DCamera.app Payload/
           zip -r DCamera.ipa Payload
     artifacts:
       - DCamera.ipa
