@@ -7,6 +7,7 @@ workflows:
         script: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
       - name: Build Unsigned IPA
         script: |
+          set -e
           set -o pipefail
           xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -archivePath build/DCamera.xcarchive archive CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log || (echo "=== ERROR SWIFT ==="; grep -E "error:" build.log; exit 1)
           mkdir -p Payload
