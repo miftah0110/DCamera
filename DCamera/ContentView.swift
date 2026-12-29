@@ -29,6 +29,12 @@ struct ContentView: View {
                 }
                 Spacer()
                 if showDrawer { drawerView }
+                if cam.currentMode == .cinematic && !showDrawer {
+                    HStack {
+                        Text(String(format: "f/%.1f", cam.apertureBlur)).font(.caption.bold()).foregroundColor(.yellow)
+                        Slider(value: $cam.apertureBlur, in: 1.4...8.0).tint(.yellow)
+                    }.padding(.horizontal, 16).padding(.vertical, 6).background(.ultraThinMaterial).cornerRadius(16).padding(.horizontal, 16)
+                }
                 if cam.currentMode == .pro { proSlidersView }
                 zoomWheelView
                 modeWheelView
@@ -300,7 +306,7 @@ struct ContentView: View {
             ForEach(CamMode.allCases, id: \.self) { m in
                 Button(m.rawValue) {
                     cam.currentMode = m
-                    if m == .cinematic || m == .pro || m == .portrait { showDrawer = true }
+                    showDrawer = false
                 }
                 .font(.caption.bold())
                 .foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.65))
