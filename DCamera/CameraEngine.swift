@@ -26,7 +26,8 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     private var videoDevice: AVCaptureDevice?
     private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput()
     private let queue = DispatchQueue(label: "dcamera.q", qos: .userInteractive); private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-    private lazy var segReq: VNGeneratePersonSegmentationRequest = { let r = VNGeneratePersonSegmentationRequest(); r.qualityLevel = .balanced; r.outputPixelFormat = kCVPixelFormatType_OneComponent8; return r }()
+    private lazy var segReq: VNGeneratePersonSegmentationRequest = { let r = VNGeneratePersonSegmentationRequest(); r.qualityLevel = .fast; r.outputPixelFormat = kCVPixelFormatType_OneComponent8; return r }()
+    private let seqHandler = VNSequenceRequestHandler(); private var cachedMaskCI: CIImage?; private var aiStep = 0
     private lazy var faceReq = VNDetectFaceRectanglesRequest(); private let motion = CMMotionManager()
     private var writer: AVAssetWriter?; private var vIn: AVAssetWriterInput?; private var aIn: AVAssetWriterInput?; private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var started = false; private var frameTick = 0; private var outURL: URL?; private var timer: Timer?; private var lastCI: CIImage?; private var latestFrontCI: CIImage?
@@ -134,8 +135,24 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
         if currentMode == .foto && !isRecording && currentLut == .natural && !nightVideoMode && zoomFactor <= 2.0 && padWarm <= 0.01 && abs(padContrast - 1.0) < 0.02 { self.lastCI = CIImage(cvPixelBuffer: pb); return }
         var img = CIImage(cvPixelBuffer: pb)
-        var personMaskCI: CIImage? = nil
-        if (currentMode == .cinematic || currentMode == .portrait || currentLut == .aiSplash), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([segReq])) != nil, let m = segReq.results?.first?.pixelBuffer { personMaskCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: img.extent.width / CGFloat(CVPixelBufferGetWidth(m)), y: img.extent.height / CGFloat(CVPixelBufferGetHeight(m)))).clampedToExtent().applyingGaussianBlur(sigma: 1.8).cropped(to: img.extent); if currentMode == .cinematic || currentMode == .portrait { let b = CIFilter.blendWithMask(); b.inputImage = img; b.backgroundImage = img.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2.0, (9.0 - apertureBlur) * 3.2))).cropped(to: img.extent); b.maskImage = personMaskCI; if let o = b.outputImage { img = o } } }
+        if (currentMode == .cinematic || currentMode == .portrait || currentLut == .aiSplash) {
+            aiStep += 1
+            if aiStep % 2 == 1 || cachedMaskCI == nil {
+                if (try? seqHandler.perform([segReq], on: pb, orientation: .up)) != nil, let m = segReq.results?.first?.pixelBuffer {
+                    let sx = img.extent.width / CGFloat(CVPixelBufferGetWidth(m))
+                    let sy = img.extent.height / CGFloat(CVPixelBufferGetHeight(m))
+                    cachedMaskCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+                }
+            }
+            if (currentMode == .cinematic || currentMode == .portrait), let mask = cachedMaskCI {
+                let smallBg = img.transformed(by: CGAffineTransform(scaleX: 0.25, y: 0.25))
+                let blurRad = Double(max(1.5, (9.0 - apertureBlur) * 1.4))
+                let blurredUp = smallBg.clampedToExtent().applyingGaussianBlur(sigma: blurRad).cropped(to: smallBg.extent).transformed(by: CGAffineTransform(scaleX: 4.0, y: 4.0)).cropped(to: img.extent)
+                let b = CIFilter.blendWithMask(); b.inputImage = img; b.backgroundImage = blurredUp; b.maskImage = mask
+                if let o = b.outputImage { img = o }
+            }
+        }
+        let personMaskCI = cachedMaskCI
         if nightVideoMode { let nr = CIFilter.noiseReduction(); nr.inputImage = img; nr.noiseLevel = Float(self.zoomFactor < 1.0 ? 0.055 : 0.03); nr.sharpness = Float(0.45); let cc = CIFilter.colorControls(); cc.inputImage = nr.outputImage ?? img; cc.brightness = 0.08; cc.contrast = 1.12; cc.saturation = 1.08; img = cc.outputImage ?? img }
         if zoomFactor > 2.0 { let nrZ = CIFilter.noiseReduction(); nrZ.inputImage = img; nrZ.noiseLevel = Float(0.025); nrZ.sharpness = Float(0.45); let shZ = CIFilter.sharpenLuminance(); shZ.inputImage = nrZ.outputImage ?? img; shZ.sharpness = Float(min(0.85, (zoomFactor - 2.0) * 0.45)); img = shZ.outputImage ?? img }
         switch currentLut {
