@@ -61,10 +61,8 @@ struct ContentView: View {
                     }
                     if cam.currentMode == .pro { proSlidersView }
                     zoomArcControl
-                    if !wheelExpanded {
-                        shutterAndToolsRow
-                        bottomModeCapsuleRow
-                    }
+                    shutterAndToolsRow
+                    bottomModeCapsuleRow
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
@@ -148,30 +146,50 @@ struct ContentView: View {
         return ZStack {
             if wheelExpanded {
                 ZStack {
-                    // Piringan setengah lingkaran gelap transparan khas kamera bawaan iPhone 11
+                    // Lingkaran luar kaca gelap transparan selebar layar
                     Circle()
-                        .fill(Color.black.opacity(0.68))
-                        .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
-                        .frame(width: 280, height: 280)
-                        .offset(y: 95)
+                        .fill(Color.black.opacity(0.62))
+                        .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1.2))
+                        .frame(width: 390, height: 390)
+                        .offset(y: 135)
 
-                    // Garis skala melingkar radial yang ikut berputar
+                    // Lingkaran dalam tipis (jalur angka 0,5 13MM)
+                    Circle()
+                        .stroke(Color.white.opacity(0.14), lineWidth: 1.0)
+                        .frame(width: 280, height: 280)
+                        .offset(y: 135)
+
+                    // Skala garis penggaris melengkung radial mengikuti busur lingkaran
                     ForEach(0..<31, id: \.self) { i in
                         let zVal = 0.5 + Double(i) * 0.1
-                        let angle = (zVal - Double(cam.zoomFactor)) * 28.0
-                        if abs(angle) <= 68 {
-                            Rectangle()
-                                .fill(i % 5 == 0 ? Color.white : Color.white.opacity(0.4))
-                                .frame(width: i % 5 == 0 ? 1.8 : 1.0, height: i % 5 == 0 ? 13 : 7)
-                                .offset(y: -124)
-                                .rotationEffect(.degrees(angle))
-                                .offset(y: 95)
+                        let angle = (zVal - Double(cam.zoomFactor)) * 26.0
+                        if abs(angle) <= 58 {
+                            VStack(spacing: 4) {
+                                Rectangle()
+                                    .fill(i % 5 == 0 ? Color.white : Color.white.opacity(0.45))
+                                    .frame(width: i % 5 == 0 ? 1.8 : 1.0, height: i % 5 == 0 ? 13 : 8)
+                                if i == 0 || i == 5 || i == 15 || i == 30 {
+                                    let lbl = i == 0 ? "0,5" : (i == 5 ? "1x" : (i == 15 ? "2" : "3,5"))
+                                    let sub = i == 0 ? "13MM" : (i == 5 ? "26MM" : (i == 15 ? "52MM" : "91MM"))
+                                    if abs(zVal - Double(cam.zoomFactor)) > 0.25 {
+                                        VStack(spacing: 0) {
+                                            Text(lbl).font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.85))
+                                            Text(sub).font(.system(size: 7, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+                                        }
+                                    }
+                                }
+                            }
+                            .offset(y: -178)
+                            .rotationEffect(.degrees(angle))
+                            .offset(y: 135)
                         }
                     }
 
-                    // Penunjuk kuning tengah & angka zoom melingkar
-                    VStack(spacing: 1) {
-                        Rectangle().fill(Color.yellow).frame(width: 2.2, height: 15)
+                    // Segitiga penunjuk kuning & angka zoom aktif di puncak busur
+                    VStack(spacing: 2) {
+                        Image(systemName: "arrowtriangle.down.fill")
+                            .font(.system(size: 7))
+                            .foregroundColor(.yellow)
                         Text(String(format: "%.1fx", cam.zoomFactor).replacingOccurrences(of: ".", with: ","))
                             .font(.system(size: 14, weight: .heavy))
                             .foregroundColor(.yellow)
@@ -179,9 +197,9 @@ struct ContentView: View {
                             .font(.system(size: 9, weight: .bold))
                             .foregroundColor(.white.opacity(0.75))
                     }
-                    .offset(y: -4)
+                    .offset(y: -16)
                 }
-                .frame(height: 118)
+                .frame(height: 135)
                 .clipped()
             } else {
                 HStack(spacing: 14) {
@@ -257,8 +275,8 @@ struct ContentView: View {
                         let label = (m == .portrait) ? "POTRET" : m.rawValue
                         Button { switchMode(m) } label: {
                             Text(label).font(.system(size: 11, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(cam.currentMode == m ? Color.white.opacity(0.2) : Color.clear)
-                                .foregroundColor(cam.currentMode == m ? .yellow : .white).clipShape(Capsule())
+                                .background(cam.currentMode == m ? Color.yellow : Color.clear)
+                                .foregroundColor(cam.currentMode == m ? .black : .white).clipShape(Capsule())
                         }
                     }
                 }.padding(.horizontal, 4).padding(.vertical, 3)
