@@ -326,7 +326,7 @@ struct ContentView: View {
         .background(.ultraThinMaterial).cornerRadius(22)
     }
     private var modeWheelView: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 10) {
             ForEach(CamMode.allCases, id: \.self) { m in
                 Button(m.rawValue) {
                     let wasDual = (cam.currentMode == .dual)
@@ -334,7 +334,7 @@ struct ContentView: View {
                     showDrawer = false
                     if (m == .dual) != wasDual { cam.configureSession() }
                 }
-                .font(.caption.bold())
+                .font(.system(size: 11, weight: .bold))
                 .foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.65))
             }
         }.padding(.vertical, 4)

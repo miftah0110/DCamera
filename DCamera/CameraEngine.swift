@@ -40,7 +40,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported
             if self.session.isRunning { self.session.stopRunning() }; let s = self.session; s.inputs.forEach { s.removeInput($0) }; s.outputs.forEach { s.removeOutput($0) };
             s.beginConfiguration()
-            if !isDual { s.sessionPreset = .hd1920x1080 }
+            if !isDual { s.sessionPreset = .high }
             let dev = (self.isFrontCam && !isDual) ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) : (isDual ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) : (AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)))
             if let d = dev, let inp = try? AVCaptureDeviceInput(device: d), s.canAddInput(inp) {
                 if isDual { s.addInputWithNoConnections(inp) } else { s.addInput(inp) }
@@ -90,7 +90,14 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         }
     }
     func setFPS(_ fps: Int) { DispatchQueue.main.async { self.targetFPS = fps }; queue.async { guard let d = self.videoDevice else { return }; self.applyFPSLocked(d, fps: fps) } }
-    private func applyFPSLocked(_ d: AVCaptureDevice, fps: Int) { try? d.lockForConfiguration(); for fmt in d.formats { let dim = CMVideoFormatDescriptionGetDimensions(fmt.formatDescription); if dim.width == 1920 && dim.height == 1080 && fmt.videoSupportedFrameRateRanges.contains(where: { Int($0.maxFrameRate) >= fps }) { d.activeFormat = fmt; d.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps)); d.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps)); break } }; d.unlockForConfiguration() }
+    private func applyFPSLocked(_ d: AVCaptureDevice, fps: Int) {
+        try? d.lockForConfiguration()
+        if d.activeFormat.videoSupportedFrameRateRanges.contains(where: { Int($0.maxFrameRate) >= fps }) {
+            d.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+            d.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+        }
+        d.unlockForConfiguration()
+    }
     func setExposure(_ ev: Float) { DispatchQueue.main.async { self.exposureBias = ev }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); d.setExposureTargetBias(max(d.minExposureTargetBias, min(ev, d.maxExposureTargetBias))); d.unlockForConfiguration() } }
     func focusAt(_ pt: CGPoint) { queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = pt; d.focusMode = .autoFocus }; if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = pt; d.exposureMode = .autoExpose }; d.unlockForConfiguration() } }
     func applyPro() { queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); d.setExposureModeCustom(duration: CMTime(value: 1, timescale: CMTimeScale(self.shutterDenominator)), iso: max(d.activeFormat.minISO, min(self.isoValue, d.activeFormat.maxISO))); let gains = d.deviceWhiteBalanceGains(for: AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: self.wbKelvin, tint: 0)); let maxG = d.maxWhiteBalanceGain; let safeG = AVCaptureDevice.WhiteBalanceGains(redGain: max(1, min(gains.redGain, maxG)), greenGain: max(1, min(gains.greenGain, maxG)), blueGain: max(1, min(gains.blueGain, maxG))); if d.isWhiteBalanceModeSupported(.locked) { d.setWhiteBalanceModeLocked(with: safeG) }; d.unlockForConfiguration() } }
