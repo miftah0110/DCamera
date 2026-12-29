@@ -48,9 +48,7 @@ struct ContentView: View {
     private var cameraPreviewLayer: some View {
         ZStack {
             MetalPreviewView(cam: cam)
-            if let aiImg = cam.aiPreviewImage {
-                Image(uiImage: aiImg).resizable().scaledToFill().allowsHitTesting(false)
-            }
+            
         }
         .compositingGroup()
         .ignoresSafeArea()

@@ -38,7 +38,6 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         queue.async {
             self.session.stopRunning()
             let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported
-            if self.session.isRunning { self.session.stopRunning() }; let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported; let s: AVCaptureSession = isDual ? AVCaptureMultiCamSession() : AVCaptureSession(); self.session = s;
             s.beginConfiguration()
             if !isDual { s.sessionPreset = .high }
             let dev = (self.isFrontCam && !isDual) ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) : (isDual ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) : (AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)))
