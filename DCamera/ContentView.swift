@@ -107,15 +107,15 @@ struct ContentView: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(cam.flashOn ? .black : .white)
                     .frame(width: 32, height: 32)
-                    .background(cam.flashOn ? Color.yellow : Color.black.opacity(0.55))
+                    .background(cam.flashOn ? Color.yellow : Color.white.opacity(0.14))
                     .clipShape(Circle())
             }
             Button { cam.toggleNightVideo() } label: {
                 Image(systemName: cam.nightVideoMode ? "moon.fill" : "moon")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(cam.nightVideoMode ? .black : .yellow)
+                    .foregroundColor(cam.nightVideoMode ? .black : .white)
                     .frame(width: 32, height: 32)
-                    .background(cam.nightVideoMode ? Color.yellow : Color.black.opacity(0.55))
+                    .background(cam.nightVideoMode ? Color.yellow : Color.white.opacity(0.14))
                     .clipShape(Circle())
             }
             Spacer()
