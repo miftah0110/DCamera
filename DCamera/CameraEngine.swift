@@ -19,7 +19,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     @Published var isoValue: Float = 100; @Published var shutterDenominator: Double = 120; @Published var wbKelvin: Float = 5500
     @Published var isRecording: Bool = false; @Published var isPaused: Bool = false; @Published var recordSeconds: Int = 0
     @Published var rollAngle: Double = 0.0; @Published var trackedFaceBox: CGRect? = nil
-    @Published var previewImage: UIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
+    var latestDisplayCI: CIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
 
     private var session: AVCaptureSession?; private var videoDevice: AVCaptureDevice?
     private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput(); private var latestFrontCI: CIImage?
@@ -27,7 +27,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     private let segReq = VNGeneratePersonSegmentationRequest(); private let faceReq = VNDetectFaceRectanglesRequest()
     private let motion = CMMotionManager()
     private var writer: AVAssetWriter?; private var vIn: AVAssetWriterInput?; private var aIn: AVAssetWriterInput?; private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var started = false; private var outURL: URL?; private var timer: Timer?; private var lastCI: CIImage?
+    private var started = false; private var frameTick = 0; private var outURL: URL?; private var timer: Timer?; private var lastCI: CIImage?
 
     override init() {
         super.init(); segReq.qualityLevel = .balanced; segReq.outputPixelFormat = kCVPixelFormatType_OneComponent8
@@ -102,7 +102,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         let pts = CMSampleBufferGetPresentationTimeStamp(sb); if output == audioOutput { if isRecording, !isPaused, started, let a = aIn, a.isReadyForMoreMediaData { a.append(sb) }; return }
         if output == frontOutput { if let fpb = CMSampleBufferGetImageBuffer(sb) { self.latestFrontCI = CIImage(cvPixelBuffer: fpb) }; return }
         guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }; var img = CIImage(cvPixelBuffer: pb)
-        if aiFaceTrackOn, (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([faceReq])) != nil { let box = faceReq.results?.first?.boundingBox; DispatchQueue.main.async { self.trackedFaceBox = box } } else { DispatchQueue.main.async { self.trackedFaceBox = nil } }
+        frameTick += 1; if aiFaceTrackOn && (frameTick % 5 == 0), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([faceReq])) != nil { let box = faceReq.results?.first?.boundingBox; DispatchQueue.main.async { self.trackedFaceBox = box } } else { DispatchQueue.main.async { self.trackedFaceBox = nil } }
         var personMaskCI: CIImage? = nil
         if (currentMode == .cinematic || currentMode == .portrait || currentLut == .aiSplash), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([segReq])) != nil, let m = segReq.results?.first?.pixelBuffer {
             personMaskCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: img.extent.width / CGFloat(CVPixelBufferGetWidth(m)), y: img.extent.height / CGFloat(CVPixelBufferGetHeight(m))))
@@ -157,7 +157,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
                 displayImg = zb.outputImage ?? displayImg
             }
         }
-        if let cg = ciContext.createCGImage(displayImg, from: ext) { DispatchQueue.main.async { self.previewImage = UIImage(cgImage: cg) } }
+        self.latestDisplayCI = displayImg
         if isRecording, !isPaused, let w = writer, let vi = vIn, let ad = adaptor { if !started { w.startSession(atSourceTime: pts); started = true }; if vi.isReadyForMoreMediaData, let p = ad.pixelBufferPool { var dst: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, p, &dst); if let d = dst { ciContext.render(img, to: d); ad.append(d, withPresentationTime: pts) } } }
     }
 }

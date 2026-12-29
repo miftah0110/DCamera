@@ -45,10 +45,8 @@ struct ContentView: View {
 
     private var previewLayer: some View {
         Group {
-            if let img = cam.previewImage {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
+            Group {
+                MetalPreviewView(cam: cam)
                     .ignoresSafeArea()
                     .gesture(
                         MagnificationGesture()
