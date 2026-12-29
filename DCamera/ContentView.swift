@@ -146,20 +146,16 @@ struct ContentView: View {
         return ZStack {
             if wheelExpanded {
                 ZStack {
-                    // Lingkaran luar kaca gelap transparan selebar layar
                     Circle()
                         .fill(Color.black.opacity(0.62))
                         .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1.2))
                         .frame(width: 390, height: 390)
                         .offset(y: 135)
-
-                    // Lingkaran dalam tipis (jalur angka 0,5 13MM)
                     Circle()
                         .stroke(Color.white.opacity(0.14), lineWidth: 1.0)
                         .frame(width: 280, height: 280)
                         .offset(y: 135)
 
-                    // Skala garis penggaris melengkung radial mengikuti busur lingkaran
                     ForEach(0..<31, id: \.self) { i in
                         let zVal = 0.5 + Double(i) * 0.1
                         let angle = (zVal - Double(cam.zoomFactor)) * 26.0
@@ -176,6 +172,10 @@ struct ContentView: View {
                                             Text(lbl).font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.85))
                                             Text(sub).font(.system(size: 7, weight: .semibold)).foregroundColor(.white.opacity(0.5))
                                         }
+                                        .onTapGesture {
+                                            dragStartZoom = CGFloat(zVal)
+                                            cam.setZoom(CGFloat(zVal), smooth: true)
+                                        }
                                     }
                                 }
                             }
@@ -185,17 +185,11 @@ struct ContentView: View {
                         }
                     }
 
-                    // Segitiga penunjuk kuning & angka zoom aktif di puncak busur
                     VStack(spacing: 2) {
-                        Image(systemName: "arrowtriangle.down.fill")
-                            .font(.system(size: 7))
-                            .foregroundColor(.yellow)
+                        Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7)).foregroundColor(.yellow)
                         Text(String(format: "%.1fx", cam.zoomFactor).replacingOccurrences(of: ".", with: ","))
-                            .font(.system(size: 14, weight: .heavy))
-                            .foregroundColor(.yellow)
-                        Text("\(mm)MM")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(.white.opacity(0.75))
+                            .font(.system(size: 14, weight: .heavy)).foregroundColor(.yellow)
+                        Text("\(mm)MM").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.75))
                     }
                     .offset(y: -16)
                 }
@@ -206,28 +200,41 @@ struct ContentView: View {
                     ForEach([CGFloat(0.5), CGFloat(1.0), CGFloat(2.0), CGFloat(3.5)], id: \.self) { z in
                         let active = abs(cam.zoomFactor - z) < 0.18
                         let txt = active ? (String(format: "%.1fx", cam.zoomFactor).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: ",0x", with: "x")) : (z == 0.5 ? "0,5" : (z == 3.5 ? "3,5" : "\(Int(z))"))
-                        Button { dragStartZoom = z; cam.setZoom(z, smooth: true) } label: {
-                            Text(txt).font(.system(size: active ? 12 : 11, weight: .heavy)).foregroundColor(active ? .yellow : .white)
-                                .frame(width: 34, height: 34).background(active ? Color.black.opacity(0.65) : Color.black.opacity(0.4)).clipShape(Circle())
-                        }
+                        Text(txt)
+                            .font(.system(size: active ? 12 : 11, weight: .heavy))
+                            .foregroundColor(active ? .yellow : .white)
+                            .frame(width: 36, height: 36)
+                            .background(active ? Color.black.opacity(0.7) : Color.black.opacity(0.45))
+                            .clipShape(Circle())
+                            .onTapGesture {
+                                dragStartZoom = z
+                                cam.setZoom(z, smooth: true)
+                            }
+                            .onLongPressGesture(minimumDuration: 0.18) {
+                                dragStartZoom = cam.zoomFactor
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { wheelExpanded = true }
+                            }
                     }
-                }.padding(.bottom, 10)
+                }
+                .padding(.bottom, 10)
             }
         }
-        .frame(maxWidth: .infinity).contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: 0.12) {
-            dragStartZoom = cam.zoomFactor
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { wheelExpanded = true }
-        }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 2)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 8)
                 .onChanged { g in
-                    if !wheelExpanded { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { wheelExpanded = true } }
-                    cam.setZoom(dragStartZoom - (g.translation.width / 110.0), smooth: false)
+                    if !wheelExpanded {
+                        dragStartZoom = cam.zoomFactor
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { wheelExpanded = true }
+                    }
+                    cam.setZoom(dragStartZoom - (g.translation.width / 115.0), smooth: false)
                 }
                 .onEnded { _ in
                     dragStartZoom = cam.zoomFactor
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) { withAnimation(.easeOut(duration: 0.2)) { wheelExpanded = false } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                        withAnimation(.easeOut(duration: 0.2)) { wheelExpanded = false }
+                    }
                 }
         )
     }
