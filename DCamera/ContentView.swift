@@ -112,7 +112,15 @@ struct ContentView: View {
                     .background(cam.flashOn ? Color.yellow : Color.white.opacity(0.14))
                     .clipShape(Circle())
             }
-            Button { cam.toggleNightVideo() } label: {
+            Button { cam.aiProPlusOn.toggle() } label: {
+                        Text("AI+")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(cam.aiProPlusOn ? .black : .white)
+                            .frame(width: 32, height: 32)
+                            .background(cam.aiProPlusOn ? Color.yellow : Color.white.opacity(0.14))
+                            .clipShape(Circle())
+                    }
+                    Button { cam.toggleNightVideo() } label: {
                 Image(systemName: cam.nightVideoMode ? "moon.fill" : "moon")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(cam.nightVideoMode ? .black : .white)
@@ -248,6 +256,7 @@ struct ContentView: View {
                 Text("\(Int(cam.wbKelvin))K").font(.caption2)
                 Slider(value: $cam.wbKelvin, in: 2500...8500, onEditingChanged: { _ in cam.applyPro() }).tint(.yellow)
                 Button(cam.focusPeakingOn ? "PEAK ON" : "PEAK") { cam.focusPeakingOn.toggle() }.font(.caption2.bold()).padding(.horizontal, 8).padding(.vertical, 3).background(cam.focusPeakingOn ? Color.green : Color.white.opacity(0.15)).cornerRadius(8)
+                Button(cam.zebraOn ? "ZEBRA ON" : "ZEBRA") { cam.zebraOn.toggle() }.font(.caption2.bold()).padding(.horizontal, 8).padding(.vertical, 3).background(cam.zebraOn ? Color.red : Color.white.opacity(0.15)).cornerRadius(8)
             }
         }.padding(8).background(.ultraThinMaterial).cornerRadius(14).padding(.horizontal, 14)
     }

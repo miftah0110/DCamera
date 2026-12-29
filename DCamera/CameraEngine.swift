@@ -8,13 +8,13 @@ import Photos
 import UIKit
 
 enum CamMode: String, CaseIterable { case foto = "FOTO", portrait = "PORTRAIT", cinematic = "CINEMATIC", video = "VIDEO", dual = "DUAL", pro = "PRO" }
-enum LutPreset: String, CaseIterable { case natural = "Standard", tealOrange = "Teal & Orange", kodak = "Kodak Gold", moody = "Moody Dark", vibrant = "Vibrant", flatLog = "Apple Log" }
+enum LutPreset: String, CaseIterable { case natural = "Standard", aiSplash = "AI Color Splash", halation = "Cinema Halation", tealOrange = "Teal & Orange", kodak = "Kodak Gold", moody = "Moody Dark", vibrant = "Vibrant", flatLog = "Apple Log" }
 
 class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     @Published var currentMode: CamMode = .foto; @Published var currentLut: LutPreset = .natural
     @Published var zoomFactor: CGFloat = 1.0; @Published var targetFPS: Int = 60; @Published var is4K: Bool = false
     @Published var nightVideoMode: Bool = false; @Published var flashOn: Bool = false; @Published var isFrontCam: Bool = false
-    @Published var livePhotoOn: Bool = true; @Published var focusPeakingOn: Bool = false; @Published var aiFaceTrackOn: Bool = true
+    @Published var livePhotoOn: Bool = true; @Published var focusPeakingOn: Bool = false; @Published var zebraOn: Bool = false; @Published var aiProPlusOn: Bool = true; @Published var aiFaceTrackOn: Bool = true
     @Published var apertureBlur: Float = 2.0; @Published var exposureBias: Float = 0.0; @Published var padWarm: Float = 0.0; @Published var padContrast: Float = 1.0
     @Published var isoValue: Float = 100; @Published var shutterDenominator: Double = 120; @Published var wbKelvin: Float = 5500
     @Published var isRecording: Bool = false; @Published var isPaused: Bool = false; @Published var recordSeconds: Int = 0
@@ -103,13 +103,33 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         if output == frontOutput { if let fpb = CMSampleBufferGetImageBuffer(sb) { self.latestFrontCI = CIImage(cvPixelBuffer: fpb) }; return }
         guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }; var img = CIImage(cvPixelBuffer: pb)
         if aiFaceTrackOn, (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([faceReq])) != nil { let box = faceReq.results?.first?.boundingBox; DispatchQueue.main.async { self.trackedFaceBox = box } } else { DispatchQueue.main.async { self.trackedFaceBox = nil } }
-        if (currentMode == .cinematic || currentMode == .portrait), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([segReq])) != nil, let m = segReq.results?.first?.pixelBuffer { let mCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: img.extent.width / CGFloat(CVPixelBufferGetWidth(m)), y: img.extent.height / CGFloat(CVPixelBufferGetHeight(m)))); let b = CIFilter.blendWithMask(); b.inputImage = img; b.backgroundImage = img.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2.0, (9.0 - apertureBlur) * 3.2))).cropped(to: img.extent); b.maskImage = mCI; if let o = b.outputImage { img = o } }
+        var personMaskCI: CIImage? = nil
+        if (currentMode == .cinematic || currentMode == .portrait || currentLut == .aiSplash), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([segReq])) != nil, let m = segReq.results?.first?.pixelBuffer {
+            personMaskCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: img.extent.width / CGFloat(CVPixelBufferGetWidth(m)), y: img.extent.height / CGFloat(CVPixelBufferGetHeight(m))))
+            if currentMode == .cinematic || currentMode == .portrait {
+                let b = CIFilter.blendWithMask(); b.inputImage = img; b.backgroundImage = img.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2.0, (9.0 - apertureBlur) * 3.2))).cropped(to: img.extent); b.maskImage = personMaskCI
+                if let o = b.outputImage { img = o }
+            }
+        }
         let hlShadow = CIFilter.highlightShadowAdjust(); hlShadow.inputImage = img; hlShadow.shadowAmount = 0.28; hlShadow.highlightAmount = 0.85; img = hlShadow.outputImage ?? img
         if nightVideoMode { let nr = CIFilter.noiseReduction(); nr.inputImage = img; nr.noiseLevel = Float(self.zoomFactor < 1.0 ? 0.055 : 0.03); nr.sharpness = Float(0.45); let cc = CIFilter.colorControls(); cc.inputImage = nr.outputImage ?? img; cc.brightness = 0.08; cc.contrast = 1.12; cc.saturation = 1.08; img = cc.outputImage ?? img }
         if zoomFactor > 2.0 { let nrZ = CIFilter.noiseReduction(); nrZ.inputImage = img; nrZ.noiseLevel = Float(0.025); nrZ.sharpness = Float(0.45); let shZ = CIFilter.sharpenLuminance(); shZ.inputImage = nrZ.outputImage ?? img; shZ.sharpness = Float(min(0.85, (zoomFactor - 2.0) * 0.45)); img = shZ.outputImage ?? img }
         let padF = CIFilter.colorControls(); padF.inputImage = img; padF.contrast = padContrast; img = padF.outputImage ?? img
         if padWarm > 0.01 { let tmp = CIFilter.temperatureAndTint(); tmp.inputImage = img; tmp.neutral = CIVector(x: CGFloat(6500.0 + Double(padWarm) * 2200.0), y: 0); img = tmp.outputImage ?? img }
+        if aiProPlusOn {
+            let vib = CIFilter.vibrance(); vib.inputImage = img; vib.amount = 0.25; img = vib.outputImage ?? img
+        }
         switch currentLut {
+        case .aiSplash:
+            let mono = CIFilter.photoEffectNoir(); mono.inputImage = img
+            if let mCI = personMaskCI, let bgMono = mono.outputImage {
+                let sp = CIFilter.blendWithMask(); sp.inputImage = img; sp.backgroundImage = bgMono; sp.maskImage = mCI
+                img = sp.outputImage ?? img
+            } else { img = mono.outputImage ?? img }
+        case .halation:
+            let bloom = CIFilter.bloom(); bloom.inputImage = img; bloom.intensity = 0.45; bloom.radius = 12.0
+            let warm = CIFilter.temperatureAndTint(); warm.inputImage = bloom.outputImage ?? img; warm.neutral = CIVector(x: 6900, y: 0)
+            img = warm.outputImage ?? img
         case .tealOrange: let f = CIFilter.colorControls(); f.inputImage = img; f.contrast = 1.15; f.saturation = 1.2; let t = CIFilter.temperatureAndTint(); t.inputImage = f.outputImage; t.neutral = CIVector(x: 6800, y: 0); img = t.outputImage ?? img
         case .kodak: let f = CIFilter.photoEffectTransfer(); f.inputImage = img; img = f.outputImage ?? img
         case .moody: let f = CIFilter.colorControls(); f.inputImage = img; f.brightness = -0.05; f.contrast = 1.22; f.saturation = 0.85; img = f.outputImage ?? img
@@ -129,6 +149,14 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         }
         var displayImg = img
         if focusPeakingOn, currentMode == .pro { let edges = CIFilter.edges(); edges.inputImage = img; edges.intensity = 6.0; if let eOut = edges.outputImage { displayImg = eOut.composited(over: img) } }
+        if zebraOn, currentMode == .pro {
+            let strip = CIFilter.stripesGenerator(); strip.color0 = CIColor(red: 1, green: 0.2, blue: 0.2, alpha: 0.35); strip.color1 = CIColor.clear; strip.width = 6
+            let thr = CIFilter.colorThreshold(); thr.inputImage = img; thr.threshold = 0.88
+            if let sOut = strip.outputImage?.cropped(to: ext), let mask = thr.outputImage {
+                let zb = CIFilter.blendWithMask(); zb.inputImage = sOut; zb.backgroundImage = displayImg; zb.maskImage = mask
+                displayImg = zb.outputImage ?? displayImg
+            }
+        }
         if let cg = ciContext.createCGImage(displayImg, from: ext) { DispatchQueue.main.async { self.previewImage = UIImage(cgImage: cg) } }
         if isRecording, !isPaused, let w = writer, let vi = vIn, let ad = adaptor { if !started { w.startSession(atSourceTime: pts); started = true }; if vi.isReadyForMoreMediaData, let p = ad.pixelBufferPool { var dst: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, p, &dst); if let d = dst { ciContext.render(img, to: d); ad.append(d, withPresentationTime: pts) } } }
     }
