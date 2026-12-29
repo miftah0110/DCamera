@@ -60,12 +60,28 @@ struct ContentView: View {
                             }
                     )
                     .onTapGesture { loc in
+                        let h = UIScreen.main.bounds.height
+                        guard loc.y > 110 && loc.y < (h - 210) else { return }
                         focusPt = loc
                         let w = UIScreen.main.bounds.width
-                        let h = UIScreen.main.bounds.height
                         cam.focusAt(CGPoint(x: loc.x / w, y: loc.y / h))
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { focusPt = nil }
                     }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 35)
+                            .onEnded { g in
+                                guard abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
+                                let all = CamMode.allCases
+                                if let idx = all.firstIndex(of: cam.currentMode) {
+                                    let nextIdx = g.translation.width < 0 ? min(all.count - 1, idx + 1) : max(0, idx - 1)
+                                    let m = all[nextIdx]
+                                    let wasDual = (cam.currentMode == .dual)
+                                    cam.currentMode = m
+                                    showDrawer = false
+                                    if (m == .dual) != wasDual { cam.configureSession() }
+                                }
+                            }
+                    )
             }
         }
     }
@@ -326,30 +342,42 @@ struct ContentView: View {
         .background(.ultraThinMaterial).cornerRadius(22)
     }
     private var modeWheelView: some View {
-        HStack(spacing: 10) {
-            ForEach(CamMode.allCases, id: \.self) { m in
-                Button(m.rawValue) {
-                    let wasDual = (cam.currentMode == .dual)
-                    cam.currentMode = m
-                    showDrawer = false
-                    if (m == .dual) != wasDual { cam.configureSession() }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(CamMode.allCases, id: \.self) { m in
+                    Button {
+                        let wasDual = (cam.currentMode == .dual)
+                        cam.currentMode = m
+                        showDrawer = false
+                        if (m == .dual) != wasDual { cam.configureSession() }
+                    } label: {
+                        Text(m.rawValue)
+                            .font(.system(size: 12, weight: .heavy))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(cam.currentMode == m ? Color.white.opacity(0.16) : Color.clear)
+                            .foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.75))
+                            .cornerRadius(14)
+                    }
                 }
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.65))
-            }
-        }.padding(.vertical, 4)
+            }.padding(.horizontal, 12)
+        }
     }
 
     private var bottomBarView: some View {
         HStack {
-            Group {
-                if let th = cam.lastThumb {
-                    Image(uiImage: th).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "photo.on.rectangle").foregroundColor(.white.opacity(0.7))
+            Button {
+                if let url = URL(string: "photos-redirect://") { UIApplication.shared.open(url) }
+            } label: {
+                Group {
+                    if let th = cam.lastThumb {
+                        Image(uiImage: th).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "photo.on.rectangle").foregroundColor(.white.opacity(0.85))
+                    }
                 }
+                .frame(width: 48, height: 48).background(Color.white.opacity(0.18)).cornerRadius(12).clipped()
             }
-            .frame(width: 44, height: 44).background(Color.white.opacity(0.15)).cornerRadius(12).clipped()
             Spacer()
             Button { triggerCapture() } label: {
                 ZStack {
