@@ -54,6 +54,7 @@ struct ContentView: View {
         }
         .compositingGroup()
         .ignoresSafeArea()
+        .zIndex(1)
         .contentShape(Rectangle())
         .onTapGesture { loc in
             let h = UIScreen.main.bounds.height
@@ -106,7 +107,7 @@ struct ContentView: View {
     }
 
     private var topReferenceBar: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Button { cam.toggleFlash() } label: {
                 Image(systemName: cam.flashOn ? "bolt.fill" : "bolt.slash.fill")
                     .font(.system(size: 14, weight: .semibold))
@@ -121,8 +122,11 @@ struct ContentView: View {
             }
             Button { cam.toggleNightVideo() } label: {
                 Image(systemName: cam.nightVideoMode ? "moon.fill" : "moon.stars")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(cam.nightVideoMode ? .yellow : .white)
+                    .frame(width: 34, height: 34)
+                    .background(cam.nightVideoMode ? Color.yellow.opacity(0.22) : Color.clear)
+                    .clipShape(Circle())
             }
             Button { withAnimation { showTools.toggle() } } label: {
                 VStack(spacing: 0) {
@@ -163,7 +167,10 @@ struct ContentView: View {
                     .cornerRadius(8)
             }
         }
-        .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 6)
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+        .background(Color.black.opacity(0.35))
+        .contentShape(Rectangle())
+        .zIndex(20)
     }
     private var zoomArcControl: some View {
         let mm = Int(round(cam.zoomFactor * 26.0))

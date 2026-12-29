@@ -16,7 +16,7 @@ struct MetalPreviewView: UIViewRepresentable {
 
     func updateUIView(_ uiView: ContainerView, context: Context) {
         if uiView.previewLayer.session !== cam.session { uiView.previewLayer.session = cam.session }
-        let useGPU = (cam.currentMode == .cinematic || cam.currentMode == .portrait || cam.currentLut != .natural)
+        let useGPU = (cam.currentMode == .cinematic || cam.currentMode == .portrait || cam.currentMode == .dual || cam.nightVideoMode || cam.currentLut != .natural)
         uiView.mtkView.isHidden = !useGPU
         uiView.mtkView.isPaused = !useGPU
     }

@@ -21,7 +21,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     @Published var rollAngle: Double = 0.0; @Published var trackedFaceBox: CGRect? = nil
     var latestGPUCI: CIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
 
-    let session = AVCaptureSession(); private var videoDevice: AVCaptureDevice?
+    var session: AVCaptureSession = AVCaptureSession(); private var videoDevice: AVCaptureDevice?
     private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput(); private var latestFrontCI: CIImage?
     private let queue = DispatchQueue(label: "dcamera.q", qos: .userInteractive); private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private let segReq = VNGeneratePersonSegmentationRequest(); private let faceReq = VNDetectFaceRectanglesRequest()
@@ -38,7 +38,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         queue.async {
             self.session.stopRunning()
             let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported
-            if self.session.isRunning { self.session.stopRunning() }; let s = self.session; s.inputs.forEach { s.removeInput($0) }; s.outputs.forEach { s.removeOutput($0) };
+            if self.session.isRunning { self.session.stopRunning() }; let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported; let s: AVCaptureSession = isDual ? AVCaptureMultiCamSession() : AVCaptureSession(); self.session = s;
             s.beginConfiguration()
             if !isDual { s.sessionPreset = .high }
             let dev = (self.isFrontCam && !isDual) ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) : (isDual ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) : (AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)))
