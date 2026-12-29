@@ -8,7 +8,7 @@ workflows:
       - name: Build Unsigned IPA
         script: |
           set -e
-          xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -archivePath build/DCamera.xcarchive archive CODE_SIGNING_ALLOWED=NO
+          xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -archivePath build/DCamera.xcarchive archive CODE_SIGNING_ALLOWED=NO | tee build.log || (grep -E "error:|FAILED" build.log | tail -n 15; exit 1)
           mkdir -p Payload
           cp -r build/DCamera.xcarchive/Products/Applications/DCamera.app Payload/
           zip -r DCamera.ipa Payload
