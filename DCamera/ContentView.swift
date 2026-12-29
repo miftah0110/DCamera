@@ -4,75 +4,71 @@ struct ContentView: View {
     @StateObject private var cam = CameraEngine()
     @State private var focusPt: CGPoint? = nil
     @State private var showTools = false
-    @State private var showGrid = true
+    @State private var showGrid = false
     @State private var hdrOn = true
     @State private var ratioIdx = 0
     @State private var wheelExpanded = false
     @State private var dragStartZoom: CGFloat = 1.0
-    @State private var padOffset: CGSize = .zero
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            cameraPreviewLayer
-            overlayLayer
-            VStack(spacing: 0) {
-                topReferenceBar
-                if !cam.statusToast.isEmpty {
-                    Text(cam.statusToast)
-                        .font(.caption.bold())
-                        .padding(.horizontal, 14).padding(.vertical, 5)
-                        .background(Color.black.opacity(0.75))
-                        .foregroundColor(.yellow)
-                        .cornerRadius(14)
-                        .padding(.top, 6)
-                }
-                Spacer()
-                if showTools { toolsDrawerView }
-                if cam.currentMode == .cinematic && !showTools {
-                    HStack {
-                        Text(String(format: "f/%.1f", cam.apertureBlur)).font(.caption.bold()).foregroundColor(.yellow)
-                        Slider(value: $cam.apertureBlur, in: 1.4...8.0).tint(.yellow)
-                    }.padding(.horizontal, 18).padding(.vertical, 6).background(Color.black.opacity(0.65)).cornerRadius(16).padding(.horizontal, 20).padding(.bottom, 6)
-                }
-                if cam.currentMode == .pro { proSlidersView }
-                zoomArcControl
-                if !wheelExpanded {
-                    shutterAndToolsRow
-                    bottomModeCapsuleRow
-                }
-            }
-        }
-    }
+        GeometryReader { geo in
+            ZStack {
+                Color.black.ignoresSafeArea()
 
-    private var cameraPreviewLayer: some View {
-        ZStack {
-            MetalPreviewView(cam: cam)
-            
-        }
-        .compositingGroup()
-        .ignoresSafeArea()
-        .zIndex(1)
-        .contentShape(Rectangle())
-        .onTapGesture { loc in
-            let h = UIScreen.main.bounds.height
-            guard loc.y > 100 && loc.y < (h - 210) else { return }
-            focusPt = loc
-            let w = UIScreen.main.bounds.width
-            cam.focusAt(CGPoint(x: loc.x / w, y: loc.y / h))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { focusPt = nil }
-        }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 35)
-                .onEnded { g in
-                    guard !wheelExpanded, abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
-                    let all = CamMode.allCases
-                    if let idx = all.firstIndex(of: cam.currentMode) {
-                        let nextIdx = g.translation.width < 0 ? min(all.count - 1, idx + 1) : max(0, idx - 1)
-                        switchMode(all[nextIdx])
+                MetalPreviewView(cam: cam)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { loc in
+                        guard loc.y > 95 && loc.y < (geo.size.height - 210) else { return }
+                        focusPt = loc
+                        cam.focusAt(CGPoint(x: loc.x / geo.size.width, y: loc.y / geo.size.height))
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { focusPt = nil }
+                    }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 35)
+                            .onEnded { g in
+                                guard !wheelExpanded, abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
+                                let all = CamMode.allCases
+                                if let idx = all.firstIndex(of: cam.currentMode) {
+                                    let nextIdx = g.translation.width < 0 ? min(all.count - 1, idx + 1) : max(0, idx - 1)
+                                    switchMode(all[nextIdx])
+                                }
+                            }
+                    )
+
+                overlayLayer
+
+                VStack(spacing: 0) {
+                    topReferenceBar
+                    if !cam.statusToast.isEmpty {
+                        Text(cam.statusToast)
+                            .font(.caption.bold())
+                            .padding(.horizontal, 14).padding(.vertical, 5)
+                            .background(Color.black.opacity(0.75))
+                            .foregroundColor(.yellow)
+                            .cornerRadius(14)
+                            .padding(.top, 6)
+                    }
+                    Spacer()
+                    if showTools { toolsDrawerView }
+                    if cam.currentMode == .cinematic && !showTools {
+                        HStack {
+                            Text(String(format: "f/%.1f", cam.apertureBlur)).font(.caption.bold()).foregroundColor(.yellow)
+                            Slider(value: $cam.apertureBlur, in: 1.4...8.0).tint(.yellow)
+                        }.padding(.horizontal, 18).padding(.vertical, 6).background(Color.black.opacity(0.65)).cornerRadius(16).padding(.horizontal, 20).padding(.bottom, 6)
+                    }
+                    if cam.currentMode == .pro { proSlidersView }
+                    zoomArcControl
+                    if !wheelExpanded {
+                        shutterAndToolsRow
+                        bottomModeCapsuleRow
                     }
                 }
-        )
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
     }
 
     private func switchMode(_ m: CamMode) {
@@ -90,10 +86,10 @@ struct ContentView: View {
             }
             if ratioIdx == 2 || cam.currentMode == .cinematic {
                 VStack {
-                    Rectangle().fill(Color.black).frame(height: 64)
+                    Rectangle().fill(Color.black).frame(height: 60)
                     Spacer()
-                    Rectangle().fill(Color.black).frame(height: 64)
-                }.ignoresSafeArea().allowsHitTesting(false)
+                    Rectangle().fill(Color.black).frame(height: 60)
+                }.ignoresSafeArea()
             }
             if let pt = focusPt {
                 HStack(spacing: 6) {
@@ -108,67 +104,44 @@ struct ContentView: View {
         HStack(spacing: 12) {
             Button { cam.toggleFlash() } label: {
                 Image(systemName: cam.flashOn ? "bolt.fill" : "bolt.slash.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(cam.flashOn ? .yellow : .white)
+                    .font(.system(size: 15, weight: .semibold)).foregroundColor(cam.flashOn ? .yellow : .white)
+                    .frame(width: 34, height: 34)
             }
             if cam.currentMode == .foto || cam.currentMode == .portrait {
                 Button { cam.livePhotoOn.toggle() } label: {
                     Image(systemName: cam.livePhotoOn ? "livephoto" : "livephoto.slash")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(cam.livePhotoOn ? .yellow : .white)
+                        .font(.system(size: 15, weight: .semibold)).foregroundColor(cam.livePhotoOn ? .yellow : .white)
+                        .frame(width: 34, height: 34)
                 }
             }
             Button { cam.toggleNightVideo() } label: {
                 Image(systemName: cam.nightVideoMode ? "moon.fill" : "moon.stars")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(cam.nightVideoMode ? .yellow : .white)
+                    .font(.system(size: 15, weight: .semibold)).foregroundColor(cam.nightVideoMode ? .yellow : .white)
                     .frame(width: 34, height: 34)
-                    .background(cam.nightVideoMode ? Color.yellow.opacity(0.22) : Color.clear)
-                    .clipShape(Circle())
             }
             Button { withAnimation { showTools.toggle() } } label: {
                 VStack(spacing: 0) {
                     Text(String(format: "%.1f", cam.exposureBias)).font(.system(size: 10, weight: .bold))
                     Text("EV").font(.system(size: 7, weight: .bold))
-                }.foregroundColor(abs(cam.exposureBias) > 0.05 ? .yellow : .white)
+                }.foregroundColor(abs(cam.exposureBias) > 0.05 ? .yellow : .white).frame(width: 34, height: 34)
             }
             Button { hdrOn.toggle(); cam.aiProPlusOn = hdrOn } label: {
-                Text("HDR")
-                    .font(.system(size: 11, weight: .heavy))
-                    .foregroundColor(hdrOn ? .yellow : .white.opacity(0.6))
+                Text("HDR").font(.system(size: 11, weight: .heavy)).foregroundColor(hdrOn ? .yellow : .white.opacity(0.6)).frame(height: 34)
             }
             Spacer()
             if cam.isRecording {
                 Text(String(format: "%02d:%02d", cam.recordSeconds / 60, cam.recordSeconds % 60))
-                    .font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.red).foregroundColor(.white).cornerRadius(8)
+                    .font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3).background(Color.red).foregroundColor(.white).cornerRadius(8)
             }
-            Button {
-                cam.resMode = (cam.resMode + 1) % 3
-            } label: {
-                Text(["HD", "2K", "4K"][cam.resMode])
-                    .font(.system(size: 11, weight: .heavy))
-                    .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Color.white.opacity(0.16))
-                    .foregroundColor(cam.resMode > 0 ? .yellow : .white)
-                    .cornerRadius(8)
+            Button { cam.resMode = (cam.resMode + 1) % 3 } label: {
+                Text(["HD", "2K", "4K"][cam.resMode]).font(.system(size: 11, weight: .heavy)).padding(.horizontal, 8).padding(.vertical, 5).background(Color.white.opacity(0.18)).foregroundColor(cam.resMode > 0 ? .yellow : .white).cornerRadius(8)
             }
-            Button {
-                let nextFps = cam.targetFPS == 60 ? 24 : (cam.targetFPS == 24 ? 30 : 60)
-                cam.setFPS(nextFps)
-            } label: {
-                Text("\(cam.targetFPS)")
-                    .font(.system(size: 11, weight: .heavy))
-                    .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Color.white.opacity(0.16))
-                    .foregroundColor(.yellow)
-                    .cornerRadius(8)
+            Button { cam.setFPS(cam.targetFPS == 60 ? 24 : (cam.targetFPS == 24 ? 30 : 60)) } label: {
+                Text("\(cam.targetFPS)").font(.system(size: 11, weight: .heavy)).padding(.horizontal, 8).padding(.vertical, 5).background(Color.white.opacity(0.18)).foregroundColor(.yellow).cornerRadius(8)
             }
         }
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
-        .background(Color.black.opacity(0.35))
-        .contentShape(Rectangle())
-        .zIndex(20)
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 6)
+        .background(Color.black.opacity(0.45))
     }
     private var zoomArcControl: some View {
         let mm = Int(round(cam.zoomFactor * 26.0))
@@ -190,11 +163,8 @@ struct ContentView: View {
                     VStack(spacing: 1) {
                         Rectangle().fill(Color.yellow).frame(width: 2.2, height: 16)
                         Text(String(format: "%.1fx", cam.zoomFactor).replacingOccurrences(of: ".", with: ","))
-                            .font(.system(size: 13, weight: .heavy))
-                            .foregroundColor(.yellow)
-                        Text("\(mm)MM")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(.white.opacity(0.7))
+                            .font(.system(size: 13, weight: .heavy)).foregroundColor(.yellow)
+                        Text("\(mm)MM").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.7))
                     }.offset(y: 14)
                 }
                 .frame(height: 115)
@@ -202,27 +172,16 @@ struct ContentView: View {
                 HStack(spacing: 14) {
                     ForEach([CGFloat(0.5), CGFloat(1.0), CGFloat(2.0), CGFloat(3.5)], id: \.self) { z in
                         let active = abs(cam.zoomFactor - z) < 0.18
-                        let txt = active
-                            ? (String(format: "%.1fx", cam.zoomFactor).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: ",0x", with: "x"))
-                            : (z == 0.5 ? "0,5" : (z == 3.5 ? "3,5" : "\(Int(z))"))
-                        Button {
-                            dragStartZoom = z
-                            cam.setZoom(z, smooth: true)
-                        } label: {
-                            Text(txt)
-                                .font(.system(size: active ? 12 : 11, weight: .heavy))
-                                .foregroundColor(active ? .yellow : .white)
-                                .frame(width: 34, height: 34)
-                                .background(active ? Color.black.opacity(0.55) : Color.black.opacity(0.3))
-                                .clipShape(Circle())
+                        let txt = active ? (String(format: "%.1fx", cam.zoomFactor).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: ",0x", with: "x")) : (z == 0.5 ? "0,5" : (z == 3.5 ? "3,5" : "\(Int(z))"))
+                        Button { dragStartZoom = z; cam.setZoom(z, smooth: true) } label: {
+                            Text(txt).font(.system(size: active ? 12 : 11, weight: .heavy)).foregroundColor(active ? .yellow : .white)
+                                .frame(width: 34, height: 34).background(active ? Color.black.opacity(0.65) : Color.black.opacity(0.4)).clipShape(Circle())
                         }
                     }
-                }
-                .padding(.bottom, 10)
+                }.padding(.bottom, 10)
             }
         }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity).contentShape(Rectangle())
         .onLongPressGesture(minimumDuration: 0.15) {
             dragStartZoom = cam.zoomFactor
             withAnimation(.easeOut(duration: 0.15)) { wheelExpanded = true }
@@ -231,9 +190,7 @@ struct ContentView: View {
             DragGesture(minimumDistance: 2)
                 .onChanged { g in
                     if !wheelExpanded { withAnimation(.easeOut(duration: 0.15)) { wheelExpanded = true } }
-                    if abs(g.translation.width) > 2 {
-                        cam.setZoom(dragStartZoom - (g.translation.width / 110.0), smooth: false)
-                    }
+                    cam.setZoom(dragStartZoom - (g.translation.width / 110.0), smooth: false)
                 }
                 .onEnded { _ in
                     dragStartZoom = cam.zoomFactor
@@ -241,19 +198,14 @@ struct ContentView: View {
                 }
         )
     }
+
     private var shutterAndToolsRow: some View {
         HStack {
-            Button {
-                if let url = URL(string: "photos-redirect://") { UIApplication.shared.open(url) }
-            } label: {
+            Button { if let url = URL(string: "photos-redirect://") { UIApplication.shared.open(url) } } label: {
                 Group {
-                    if let th = cam.lastThumb {
-                        Image(uiImage: th).resizable().scaledToFill()
-                    } else {
-                        Image(systemName: "photo.fill").font(.system(size: 16)).foregroundColor(.white.opacity(0.8))
-                    }
-                }
-                .frame(width: 46, height: 46).background(Color.white.opacity(0.16)).clipShape(Circle())
+                    if let th = cam.lastThumb { Image(uiImage: th).resizable().scaledToFill() }
+                    else { Image(systemName: "photo.fill").font(.system(size: 16)).foregroundColor(.white.opacity(0.85)) }
+                }.frame(width: 46, height: 46).background(Color.black.opacity(0.5)).clipShape(Circle())
             }
             Spacer()
             Button {
@@ -262,36 +214,24 @@ struct ContentView: View {
             } label: {
                 ZStack {
                     Circle().stroke(Color.white, lineWidth: 3.5).frame(width: 72, height: 72)
-                    if cam.currentMode == .foto || cam.currentMode == .portrait {
-                        Circle().fill(Color.white).frame(width: 60, height: 60)
-                    } else {
-                        RoundedRectangle(cornerRadius: cam.isRecording ? 8 : 30)
-                            .fill(Color.red)
-                            .frame(width: cam.isRecording ? 28 : 60, height: cam.isRecording ? 28 : 60)
-                    }
+                    if cam.currentMode == .foto || cam.currentMode == .portrait { Circle().fill(Color.white).frame(width: 60, height: 60) }
+                    else { RoundedRectangle(cornerRadius: cam.isRecording ? 8 : 30).fill(Color.red).frame(width: cam.isRecording ? 28 : 60, height: cam.isRecording ? 28 : 60) }
                 }
             }
             Spacer()
             if cam.isRecording {
                 Button { cam.togglePause() } label: {
-                    Image(systemName: cam.isPaused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 16, weight: .bold)).foregroundColor(.yellow)
-                        .frame(width: 46, height: 46).background(Color.white.opacity(0.18)).clipShape(Circle())
+                    Image(systemName: cam.isPaused ? "play.fill" : "pause.fill").font(.system(size: 16, weight: .bold)).foregroundColor(.yellow)
+                        .frame(width: 46, height: 46).background(Color.black.opacity(0.5)).clipShape(Circle())
                 }
             } else {
                 Button { withAnimation { showTools.toggle() } } label: {
-                    Image(systemName: "circle.grid.3x3.fill")
-                        .font(.system(size: 16))
-                        .foregroundColor(.white)
-                        .frame(width: 46, height: 46)
-                        .background(Color.white.opacity(0.14))
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(showTools ? Color.yellow : Color.yellow.opacity(0.65), lineWidth: 1.5))
+                    Image(systemName: "circle.grid.3x3.fill").font(.system(size: 16)).foregroundColor(.white)
+                        .frame(width: 46, height: 46).background(Color.black.opacity(0.5)).clipShape(Circle())
+                        .overlay(Circle().stroke(showTools ? Color.yellow : Color.yellow.opacity(0.7), lineWidth: 1.5))
                 }
             }
-        }
-        .padding(.horizontal, 26)
-        .padding(.bottom, 12)
+        }.padding(.horizontal, 26).padding(.bottom, 10)
     }
 
     private var bottomModeCapsuleRow: some View {
@@ -301,39 +241,26 @@ struct ContentView: View {
                     ForEach(CamMode.allCases, id: \.self) { m in
                         let label = (m == .portrait) ? "POTRET" : m.rawValue
                         Button { switchMode(m) } label: {
-                            Text(label)
-                                .font(.system(size: 11, weight: .heavy))
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(cam.currentMode == m ? Color.white.opacity(0.16) : Color.clear)
-                                .foregroundColor(cam.currentMode == m ? .yellow : .white.opacity(0.85))
-                                .clipShape(Capsule())
+                            Text(label).font(.system(size: 11, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(cam.currentMode == m ? Color.white.opacity(0.2) : Color.clear)
+                                .foregroundColor(cam.currentMode == m ? .yellow : .white).clipShape(Capsule())
                         }
                     }
-                }
-                .padding(.horizontal, 4).padding(.vertical, 3)
-            }
-            .background(Color.white.opacity(0.12))
-            .clipShape(Capsule())
+                }.padding(.horizontal, 4).padding(.vertical, 3)
+            }.background(Color.black.opacity(0.55)).clipShape(Capsule())
 
             Button { cam.flipCamera() } label: {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 42, height: 42)
-                    .background(Color.white.opacity(0.14))
-                    .clipShape(Circle())
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                    .frame(width: 42, height: 42).background(Color.black.opacity(0.55)).clipShape(Circle())
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        }.padding(.horizontal, 16).padding(.bottom, 14)
     }
+
     private var toolsDrawerView: some View {
         VStack(spacing: 8) {
             HStack(spacing: 16) {
-                Button(showGrid ? "Grid ON" : "Grid") { showGrid.toggle() }
-                    .font(.caption.bold()).foregroundColor(showGrid ? .yellow : .white)
-                Button(["16:9", "4:3", "2.39:1"][ratioIdx]) { ratioIdx = (ratioIdx + 1) % 3 }
-                    .font(.caption.bold()).foregroundColor(ratioIdx == 2 ? .yellow : .white)
+                Button(showGrid ? "Grid ON" : "Grid") { showGrid.toggle() }.font(.caption.bold()).foregroundColor(showGrid ? .yellow : .white)
+                Button(["16:9", "4:3", "2.39:1"][ratioIdx]) { ratioIdx = (ratioIdx + 1) % 3 }.font(.caption.bold()).foregroundColor(ratioIdx == 2 ? .yellow : .white)
                 Text(String(format: "f/%.1f", cam.apertureBlur)).font(.caption.bold()).foregroundColor(.yellow)
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -346,11 +273,8 @@ struct ContentView: View {
                     }
                 }
             }
-            HStack {
-                Text("EV").font(.caption2).foregroundColor(.yellow)
-                Slider(value: Binding(get: { cam.exposureBias }, set: { cam.setExposure($0) }), in: -2...2).tint(.yellow)
-            }
-        }.padding(12).background(Color.black.opacity(0.8)).cornerRadius(18).padding(.horizontal, 16).padding(.bottom, 8)
+            HStack { Text("EV").font(.caption2).foregroundColor(.yellow); Slider(value: Binding(get: { cam.exposureBias }, set: { cam.setExposure($0) }), in: -2...2).tint(.yellow) }
+        }.padding(12).background(Color.black.opacity(0.82)).cornerRadius(18).padding(.horizontal, 16).padding(.bottom, 8)
     }
 
     private var proSlidersView: some View {
@@ -362,6 +286,6 @@ struct ContentView: View {
                 Button(cam.focusPeakingOn ? "PEAK ON" : "PEAK") { cam.focusPeakingOn.toggle() }.font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3).background(cam.focusPeakingOn ? Color.green : Color.white.opacity(0.15)).cornerRadius(6)
                 Button(cam.zebraOn ? "ZEBRA ON" : "ZEBRA") { cam.zebraOn.toggle() }.font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3).background(cam.zebraOn ? Color.red : Color.white.opacity(0.15)).cornerRadius(6)
             }
-        }.padding(10).background(Color.black.opacity(0.8)).cornerRadius(14).padding(.horizontal, 16).padding(.bottom, 6)
+        }.padding(10).background(Color.black.opacity(0.82)).cornerRadius(14).padding(.horizontal, 16).padding(.bottom, 6)
     }
 }
