@@ -21,7 +21,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     @Published var rollAngle: Double = 0.0; @Published var trackedFaceBox: CGRect? = nil
     var latestDisplayCI: CIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
 
-    private var session: AVCaptureSession?; private var videoDevice: AVCaptureDevice?
+    let session = AVCaptureSession(); private var videoDevice: AVCaptureDevice?
     private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput(); private var latestFrontCI: CIImage?
     private let queue = DispatchQueue(label: "dcamera.q", qos: .userInteractive); private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private let segReq = VNGeneratePersonSegmentationRequest(); private let faceReq = VNDetectFaceRectanglesRequest()
@@ -38,7 +38,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         queue.async {
             self.session?.stopRunning()
             let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported
-            let s: AVCaptureSession = isDual ? AVCaptureMultiCamSession() : AVCaptureSession()
+            if self.session.isRunning { self.session.stopRunning() }; let s = self.session; s.inputs.forEach { s.removeInput($0) }; s.outputs.forEach { s.removeOutput($0) };
             s.beginConfiguration()
             if !isDual { s.sessionPreset = .hd1920x1080 }
             let dev = (self.isFrontCam && !isDual) ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) : (isDual ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) : (AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)))
@@ -71,13 +71,24 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             if s.canAddOutput(self.videoOutput) { s.addOutput(self.videoOutput) }
             if let c = self.videoOutput.connection(with: .video) { if c.isVideoOrientationSupported { c.videoOrientation = .portrait }; if c.isVideoMirroringSupported { c.isVideoMirrored = self.isFrontCam }; if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .cinematicExtended } }
             self.audioOutput.setSampleBufferDelegate(self, queue: self.queue); if s.canAddOutput(self.audioOutput) { s.addOutput(self.audioOutput) }
-            s.commitConfiguration(); self.session = s; s.startRunning()
+            s.commitConfiguration(); s.startRunning(); self.setZoom(self.zoomFactor)
         }
     }
     func flipCamera() { isFrontCam.toggle(); zoomFactor = 1.0; configureSession() }
     func toggleFlash() { queue.async { guard let d = self.videoDevice, d.hasTorch else { return }; try? d.lockForConfiguration(); let nx = !self.flashOn; d.torchMode = nx ? .on : .off; d.unlockForConfiguration(); DispatchQueue.main.async { self.flashOn = nx } } }
     func toggleNightVideo() { let nx = !nightVideoMode; DispatchQueue.main.async { self.nightVideoMode = nx }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if nx { d.setExposureModeCustom(duration: CMTime(value: 1, timescale: 24), iso: min(d.activeFormat.maxISO, max(d.activeFormat.minISO, Float(800)))) } else { d.exposureMode = .continuousAutoExposure }; d.unlockForConfiguration() } }
-    func setZoom(_ f: CGFloat) { let t = max(0.5, min(3.5, f)); DispatchQueue.main.async { self.zoomFactor = t }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); d.videoZoomFactor = max(d.minAvailableVideoZoomFactor, min(t, min(d.maxAvailableVideoZoomFactor, 3.5))); d.unlockForConfiguration() } }
+    func setZoom(_ f: CGFloat) {
+        let t = max(0.5, min(3.5, f))
+        DispatchQueue.main.async { self.zoomFactor = t }
+        queue.async {
+            guard let d = self.videoDevice else { return }
+            try? d.lockForConfiguration()
+            let mult: CGFloat = (d.deviceType == .builtInDualWideCamera) ? 2.0 : 1.0
+            let rawZ = t * mult
+            d.videoZoomFactor = max(d.minAvailableVideoZoomFactor, min(rawZ, min(d.maxAvailableVideoZoomFactor, 7.0)))
+            d.unlockForConfiguration()
+        }
+    }
     func setFPS(_ fps: Int) { DispatchQueue.main.async { self.targetFPS = fps }; queue.async { guard let d = self.videoDevice else { return }; self.applyFPSLocked(d, fps: fps) } }
     private func applyFPSLocked(_ d: AVCaptureDevice, fps: Int) { try? d.lockForConfiguration(); for fmt in d.formats { let dim = CMVideoFormatDescriptionGetDimensions(fmt.formatDescription); if dim.width == 1920 && dim.height == 1080 && fmt.videoSupportedFrameRateRanges.contains(where: { Int($0.maxFrameRate) >= fps }) { d.activeFormat = fmt; d.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps)); d.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps)); break } }; d.unlockForConfiguration() }
     func setExposure(_ ev: Float) { DispatchQueue.main.async { self.exposureBias = ev }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); d.setExposureTargetBias(max(d.minExposureTargetBias, min(ev, d.maxExposureTargetBias))); d.unlockForConfiguration() } }
@@ -111,14 +122,12 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
                 if let o = b.outputImage { img = o }
             }
         }
-        let hlShadow = CIFilter.highlightShadowAdjust(); hlShadow.inputImage = img; hlShadow.shadowAmount = 0.28; hlShadow.highlightAmount = 0.85; img = hlShadow.outputImage ?? img
+        
         if nightVideoMode { let nr = CIFilter.noiseReduction(); nr.inputImage = img; nr.noiseLevel = Float(self.zoomFactor < 1.0 ? 0.055 : 0.03); nr.sharpness = Float(0.45); let cc = CIFilter.colorControls(); cc.inputImage = nr.outputImage ?? img; cc.brightness = 0.08; cc.contrast = 1.12; cc.saturation = 1.08; img = cc.outputImage ?? img }
         if zoomFactor > 2.0 { let nrZ = CIFilter.noiseReduction(); nrZ.inputImage = img; nrZ.noiseLevel = Float(0.025); nrZ.sharpness = Float(0.45); let shZ = CIFilter.sharpenLuminance(); shZ.inputImage = nrZ.outputImage ?? img; shZ.sharpness = Float(min(0.85, (zoomFactor - 2.0) * 0.45)); img = shZ.outputImage ?? img }
         let padF = CIFilter.colorControls(); padF.inputImage = img; padF.contrast = padContrast; img = padF.outputImage ?? img
         if padWarm > 0.01 { let tmp = CIFilter.temperatureAndTint(); tmp.inputImage = img; tmp.neutral = CIVector(x: CGFloat(6500.0 + Double(padWarm) * 2200.0), y: 0); img = tmp.outputImage ?? img }
-        if aiProPlusOn {
-            let vib = CIFilter.vibrance(); vib.inputImage = img; vib.amount = 0.25; img = vib.outputImage ?? img
-        }
+        
         switch currentLut {
         case .aiSplash:
             let mono = CIFilter.photoEffectNoir(); mono.inputImage = img
