@@ -207,6 +207,7 @@ struct ContentView: View {
                             .background(active ? Color.black.opacity(0.7) : Color.black.opacity(0.45))
                             .clipShape(Circle())
                             .onTapGesture {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 dragStartZoom = z
                                 cam.setZoom(z, smooth: true)
                             }
@@ -221,8 +222,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 8)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12)
                 .onChanged { g in
                     if !wheelExpanded {
                         dragStartZoom = cam.zoomFactor

@@ -25,7 +25,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
 
     private var videoDevice: AVCaptureDevice?
     private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput()
-    private let queue = DispatchQueue(label: "dcamera.q", qos: .userInteractive); private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private let queue = DispatchQueue(label: "dcamera.q", qos: .userInteractive); private let aiQueue = DispatchQueue(label: "dcamera.ai", qos: .utility); private var aiBusy = false; private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private lazy var segReq: VNGeneratePersonSegmentationRequest = { let r = VNGeneratePersonSegmentationRequest(); r.qualityLevel = .fast; r.outputPixelFormat = kCVPixelFormatType_OneComponent8; return r }()
     private let seqHandler = VNSequenceRequestHandler(); private var cachedMaskCI: CIImage?; private var aiStep = 0
     private lazy var faceReq = VNDetectFaceRectanglesRequest(); private let motion = CMMotionManager()
@@ -89,8 +89,19 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     }
     func flipCamera() { isFrontCam.toggle(); zoomFactor = 1.0; configureSession() }
     func toggleFlash() { queue.async { guard let d = self.videoDevice, d.hasTorch else { return }; try? d.lockForConfiguration(); let nx = !self.flashOn; d.torchMode = nx ? .on : .off; d.unlockForConfiguration(); DispatchQueue.main.async { self.flashOn = nx } } }
-    func toggleNightVideo() { let nx = !nightVideoMode; DispatchQueue.main.async { self.nightVideoMode = nx }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if nx { d.setExposureModeCustom(duration: CMTime(value: 1, timescale: 24), iso: min(d.activeFormat.maxISO, max(d.activeFormat.minISO, Float(800)))) } else { d.exposureMode = .continuousAutoExposure }; d.unlockForConfiguration() } }
-    func setZoom(_ f: CGFloat, smooth: Bool = true) { let t = max(0.5, min(3.5, f)); DispatchQueue.main.async { self.zoomFactor = t }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }; let mult: CGFloat = (d.deviceType == .builtInDualWideCamera) ? 2.0 : 1.0; let rawZ = max(d.minAvailableVideoZoomFactor, min(t * mult, min(d.maxAvailableVideoZoomFactor, 7.0))); d.ramp(toVideoZoomFactor: rawZ, withRate: smooth ? 3.2 : 8.0); d.unlockForConfiguration() } }
+    func toggleNightVideo() {
+        let nx = !nightVideoMode
+        DispatchQueue.main.async { self.nightVideoMode = nx }
+        queue.async {
+            guard let d = self.videoDevice else { return }
+            try? d.lockForConfiguration()
+            if d.isLowLightBoostSupported { d.automaticallyEnablesLowLightBoostWhenAvailable = nx }
+            let targetEV: Float = nx ? min(d.maxExposureTargetBias, 1.4) : self.exposureBias
+            d.setExposureTargetBias(max(d.minExposureTargetBias, targetEV))
+            d.unlockForConfiguration()
+        }
+    }
+    func setZoom(_ f: CGFloat, smooth: Bool = true) { let t = max(0.5, min(3.5, f)); DispatchQueue.main.async { self.zoomFactor = t }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }; let mult: CGFloat = (d.deviceType == .builtInDualWideCamera) ? 2.0 : 1.0; let rawZ = max(d.minAvailableVideoZoomFactor, min(t * mult, min(d.maxAvailableVideoZoomFactor, 7.0))); d.ramp(toVideoZoomFactor: rawZ, withRate: smooth ? 18.0 : 32.0); d.unlockForConfiguration() } }
     func setFPS(_ fps: Int) {
         DispatchQueue.main.async { self.targetFPS = fps }
         queue.async {
@@ -136,18 +147,23 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         if currentMode == .foto && !isRecording && currentLut == .natural && !nightVideoMode && zoomFactor <= 2.0 && padWarm <= 0.01 && abs(padContrast - 1.0) < 0.02 { self.lastCI = CIImage(cvPixelBuffer: pb); return }
         var img = CIImage(cvPixelBuffer: pb)
         if (currentMode == .cinematic || currentMode == .portrait || currentLut == .aiSplash) {
-            aiStep += 1
-            if aiStep % 2 == 1 || cachedMaskCI == nil {
-                if (try? seqHandler.perform([segReq], on: pb, orientation: .up)) != nil, let m = segReq.results?.first?.pixelBuffer {
-                    let sx = img.extent.width / CGFloat(CVPixelBufferGetWidth(m))
-                    let sy = img.extent.height / CGFloat(CVPixelBufferGetHeight(m))
-                    cachedMaskCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+            if !aiBusy {
+                aiBusy = true
+                let wImg = img.extent.width; let hImg = img.extent.height
+                aiQueue.async { [weak self] in
+                    defer { self?.aiBusy = false }
+                    guard let self = self else { return }
+                    if (try? self.seqHandler.perform([self.segReq], on: pb, orientation: .up)) != nil, let m = self.segReq.results?.first?.pixelBuffer {
+                        let sx = wImg / CGFloat(CVPixelBufferGetWidth(m))
+                        let sy = hImg / CGFloat(CVPixelBufferGetHeight(m))
+                        self.cachedMaskCI = CIImage(cvPixelBuffer: m).transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+                    }
                 }
             }
             if (currentMode == .cinematic || currentMode == .portrait), let mask = cachedMaskCI {
-                let smallBg = img.transformed(by: CGAffineTransform(scaleX: 0.25, y: 0.25))
-                let blurRad = Double(max(1.5, (9.0 - apertureBlur) * 1.4))
-                let blurredUp = smallBg.clampedToExtent().applyingGaussianBlur(sigma: blurRad).cropped(to: smallBg.extent).transformed(by: CGAffineTransform(scaleX: 4.0, y: 4.0)).cropped(to: img.extent)
+                let smallBg = img.transformed(by: CGAffineTransform(scaleX: 0.2, y: 0.2))
+                let blurRad = Double(max(1.2, (9.0 - apertureBlur) * 1.2))
+                let blurredUp = smallBg.clampedToExtent().applyingGaussianBlur(sigma: blurRad).cropped(to: smallBg.extent).transformed(by: CGAffineTransform(scaleX: 5.0, y: 5.0)).cropped(to: img.extent)
                 let b = CIFilter.blendWithMask(); b.inputImage = img; b.backgroundImage = blurredUp; b.maskImage = mask
                 if let o = b.outputImage { img = o }
             }
