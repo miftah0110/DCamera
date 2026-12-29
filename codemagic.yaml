@@ -1,0 +1,15 @@
+workflows:
+  ios-dcamera:
+    name: Build DCamera IPA
+    instance_type: mac_mini_m2
+    scripts:
+      - name: Generate Xcode Project
+        script: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
+      - name: Build Unsigned IPA
+        script: |
+          xcodebuild -project DCamera.xcodeproj -scheme DCamera -configuration Release -sdk iphoneos -archivePath build/DCamera.xcarchive archive CODE_SIGNING_ALLOWED=NO
+          mkdir -p Payload
+          cp -r build/DCamera.xcarchive/Products/Applications/DCamera.app Payload/
+          zip -r DCamera.ipa Payload
+    artifacts:
+      - DCamera.ipa
