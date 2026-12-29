@@ -1,7 +1,6 @@
 workflows:
   ios-dcamera:
     name: Build DCamera IPA
-    instance_type: mac_mini_m2
     scripts:
       - name: Generate Xcode Project
         script: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate

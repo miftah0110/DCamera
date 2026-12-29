@@ -36,7 +36,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     }
     func configureSession() {
         queue.async {
-            self.session?.stopRunning()
+            self.session.stopRunning()
             let isDual = (self.currentMode == .dual) && AVCaptureMultiCamSession.isMultiCamSupported
             if self.session.isRunning { self.session.stopRunning() }; let s = self.session; s.inputs.forEach { s.removeInput($0) }; s.outputs.forEach { s.removeOutput($0) };
             s.beginConfiguration()
