@@ -31,7 +31,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
 
     override init() {
         super.init(); segReq.qualityLevel = .balanced; segReq.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        if motion.isDeviceMotionAvailable { motion.deviceMotionUpdateInterval = 0.1; motion.startDeviceMotionUpdates(to: .main) { [weak self] d, _ in if let g = d?.gravity { self?.rollAngle = atan2(g.x, -g.y) * 180.0 / .pi } } }
+        if motion.isDeviceMotionAvailable { motion.deviceMotionUpdateInterval = 0.25; motion.startDeviceMotionUpdates(to: .main) { [weak self] d, _ in if let g = d?.gravity { let a = atan2(g.x, -g.y) * 180.0 / .pi; if abs((self?.rollAngle ?? 0) - a) > 0.6 { self?.rollAngle = a } } } }
         configureSession()
     }
     func configureSession() {
@@ -119,7 +119,12 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     func captureOutput(_ output: AVCaptureOutput, didOutput sb: CMSampleBuffer, from conn: AVCaptureConnection) {
         let pts = CMSampleBufferGetPresentationTimeStamp(sb); if output == audioOutput { if isRecording, !isPaused, started, let a = aIn, a.isReadyForMoreMediaData { a.append(sb) }; return }
         if output == frontOutput { if let fpb = CMSampleBufferGetImageBuffer(sb) { self.latestFrontCI = CIImage(cvPixelBuffer: fpb) }; return }
-        guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }; var img = CIImage(cvPixelBuffer: pb)
+        guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
+        if currentMode == .foto && !isRecording && currentLut == .natural && !nightVideoMode && zoomFactor <= 2.0 && padWarm <= 0.01 && abs(padContrast - 1.0) < 0.02 {
+            self.lastCI = CIImage(cvPixelBuffer: pb)
+            return
+        }
+        var img = CIImage(cvPixelBuffer: pb)
         frameTick += 1; if aiFaceTrackOn && (frameTick % 5 == 0), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([faceReq])) != nil { let box = faceReq.results?.first?.boundingBox; DispatchQueue.main.async { self.trackedFaceBox = box } } else { DispatchQueue.main.async { self.trackedFaceBox = nil } }
         var personMaskCI: CIImage? = nil
         if (currentMode == .cinematic || currentMode == .portrait || currentLut == .aiSplash), (try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([segReq])) != nil, let m = segReq.results?.first?.pixelBuffer {
