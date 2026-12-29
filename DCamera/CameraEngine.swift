@@ -10,7 +10,7 @@ enum CamMode: String, CaseIterable { case foto = "FOTO", portrait = "PORTRAIT", 
 enum LutPreset: String, CaseIterable { case natural = "Standard", tealOrange = "Teal & Orange", kodak = "Kodak Gold", moody = "Moody Dark", vibrant = "Vibrant", flatLog = "Apple Log" }
 
 class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
-    @Published var currentMode: CamMode = .cinematic; @Published var currentLut: LutPreset = .natural
+    @Published var currentMode: CamMode = .foto; @Published var currentLut: LutPreset = .natural
     @Published var zoomFactor: CGFloat = 1.0; @Published var targetFPS: Int = 60; @Published var is4K: Bool = false
     @Published var nightVideoMode: Bool = false; @Published var flashOn: Bool = false; @Published var isFrontCam: Bool = false
     @Published var apertureBlur: Float = 2.0; @Published var exposureBias: Float = 0.0; @Published var padWarm: Float = 0.0; @Published var padContrast: Float = 1.0
