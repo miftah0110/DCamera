@@ -91,11 +91,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
             let mult: CGFloat = (d.deviceType == .builtInDualWideCamera) ? 2.0 : 1.0
             let rawZ = max(d.minAvailableVideoZoomFactor, min(t * mult, min(d.maxAvailableVideoZoomFactor, 7.0)))
-            if smooth {
-                d.ramp(toVideoZoomFactor: rawZ, withRate: 5.5)
-            } else {
-                d.videoZoomFactor = rawZ
-            }
+            d.ramp(toVideoZoomFactor: rawZ, withRate: smooth ? 3.2 : 8.0)
             d.unlockForConfiguration()
         }
     }
