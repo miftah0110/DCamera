@@ -19,7 +19,7 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     @Published var isoValue: Float = 100; @Published var shutterDenominator: Double = 120; @Published var wbKelvin: Float = 5500
     @Published var isRecording: Bool = false; @Published var isPaused: Bool = false; @Published var recordSeconds: Int = 0
     @Published var rollAngle: Double = 0.0; @Published var trackedFaceBox: CGRect? = nil
-    var latestDisplayCI: CIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
+    @Published var aiPreviewImage: UIImage?; @Published var lastThumb: UIImage?; @Published var statusToast: String = ""
 
     let session = AVCaptureSession(); private var videoDevice: AVCaptureDevice?
     private let videoOutput = AVCaptureVideoDataOutput(); private let frontOutput = AVCaptureVideoDataOutput(); private let audioOutput = AVCaptureAudioDataOutput(); private var latestFrontCI: CIImage?
@@ -71,7 +71,12 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             if s.canAddOutput(self.videoOutput) { s.addOutput(self.videoOutput) }
             if let c = self.videoOutput.connection(with: .video) { if c.isVideoOrientationSupported { c.videoOrientation = .portrait }; if c.isVideoMirroringSupported { c.isVideoMirrored = self.isFrontCam }; if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .cinematicExtended } }
             self.audioOutput.setSampleBufferDelegate(self, queue: self.queue); if s.canAddOutput(self.audioOutput) { s.addOutput(self.audioOutput) }
-            s.commitConfiguration(); s.startRunning(); self.setZoom(self.zoomFactor)
+            s.commitConfiguration()
+            if let c = self.videoOutput.connection(with: .video), c.isVideoStabilizationSupported {
+                c.preferredVideoStabilizationMode = .cinematicExtended
+            }
+            s.startRunning()
+            self.setZoom(self.zoomFactor)
         }
     }
     func flipCamera() { isFrontCam.toggle(); zoomFactor = 1.0; configureSession() }
@@ -97,6 +102,12 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     func setFPS(_ fps: Int) { DispatchQueue.main.async { self.targetFPS = fps }; queue.async { guard let d = self.videoDevice else { return }; self.applyFPSLocked(d, fps: fps) } }
     private func applyFPSLocked(_ d: AVCaptureDevice, fps: Int) {
         try? d.lockForConfiguration()
+        if let bestFmt = d.formats.first(where: {
+            let dim = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
+            return dim.width == 1920 && dim.height == 1080 && $0.isVideoBinned && $0.videoSupportedFrameRateRanges.contains(where: { Int($0.maxFrameRate) >= fps })
+        }) {
+            d.activeFormat = bestFmt
+        }
         if d.activeFormat.videoSupportedFrameRateRanges.contains(where: { Int($0.maxFrameRate) >= fps }) {
             d.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
             d.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
@@ -183,7 +194,14 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
                 displayImg = zb.outputImage ?? displayImg
             }
         }
-        self.latestDisplayCI = displayImg
+        if self.currentMode == .cinematic || self.currentMode == .portrait || self.currentLut != .natural {
+            if let cg = self.ciContext.createCGImage(displayImg, from: ext) {
+                let ui = UIImage(cgImage: cg)
+                DispatchQueue.main.async { self.aiPreviewImage = ui }
+            }
+        } else if self.aiPreviewImage != nil {
+            DispatchQueue.main.async { self.aiPreviewImage = nil }
+        }
         if isRecording, !isPaused, let w = writer, let vi = vIn, let ad = adaptor { if !started { w.startSession(atSourceTime: pts); started = true }; if vi.isReadyForMoreMediaData, let p = ad.pixelBufferPool { var dst: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, p, &dst); if let d = dst { ciContext.render(img, to: d); ad.append(d, withPresentationTime: pts) } } }
     }
 }

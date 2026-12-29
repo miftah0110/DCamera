@@ -45,8 +45,13 @@ struct ContentView: View {
 
     private var previewLayer: some View {
         Group {
-            Group {
+            ZStack {
                 MetalPreviewView(cam: cam)
+                if let aiImg = cam.aiPreviewImage {
+                    Image(uiImage: aiImg).resizable().scaledToFill().allowsHitTesting(false)
+                }
+            }
+            .compositingGroup()
                     .ignoresSafeArea()
                     .gesture(
                         MagnificationGesture()
