@@ -43,11 +43,11 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             let s: AVCaptureSession = isDual ? AVCaptureMultiCamSession() : AVCaptureSession()
             self.session = s
             s.beginConfiguration()
-            if !isDual { s.sessionPreset = .high }
+            if !isDual { s.sessionPreset = .inputPriority }
             let dev = (self.isFrontCam && !isDual) ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) : (isDual ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) : (AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)))
             if let d = dev, let inp = try? AVCaptureDeviceInput(device: d), s.canAddInput(inp) {
                 if isDual { s.addInputWithNoConnections(inp) } else { s.addInput(inp) }
-                self.videoDevice = d; if !isDual { self.applyFPSLocked(d, fps: self.targetFPS) }
+                self.videoDevice = d
                 self.videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
                 self.videoOutput.setSampleBufferDelegate(self, queue: self.queue); self.videoOutput.alwaysDiscardsLateVideoFrames = true
                 if isDual, let port = inp.ports(for: .video, sourceDeviceType: d.deviceType, sourceDevicePosition: .back).first {
@@ -72,19 +72,34 @@ class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             if let m = AVCaptureDevice.default(for: .audio), let ai = try? AVCaptureDeviceInput(device: m), s.canAddInput(ai) { s.addInput(ai) }
             self.audioOutput.setSampleBufferDelegate(self, queue: self.queue); if s.canAddOutput(self.audioOutput) { s.addOutput(self.audioOutput) }
             s.commitConfiguration()
+            if !isDual, let d = self.videoDevice {
+                self.applyFPSLocked(d, fps: self.targetFPS)
+            }
             if let c = self.videoOutput.connection(with: .video) {
                 if c.isVideoOrientationSupported { c.videoOrientation = .portrait }
                 if !isDual && c.isVideoMirroringSupported { c.isVideoMirrored = self.isFrontCam }
-                if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .cinematicExtended }
+                if c.isVideoStabilizationSupported {
+                    c.preferredVideoStabilizationMode = .cinematicExtended
+                }
             }
-            s.startRunning(); self.setZoom(self.zoomFactor, smooth: false)
+            s.startRunning()
+            self.setZoom(self.zoomFactor, smooth: false)
         }
     }
     func flipCamera() { isFrontCam.toggle(); zoomFactor = 1.0; configureSession() }
     func toggleFlash() { queue.async { guard let d = self.videoDevice, d.hasTorch else { return }; try? d.lockForConfiguration(); let nx = !self.flashOn; d.torchMode = nx ? .on : .off; d.unlockForConfiguration(); DispatchQueue.main.async { self.flashOn = nx } } }
     func toggleNightVideo() { let nx = !nightVideoMode; DispatchQueue.main.async { self.nightVideoMode = nx }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if nx { d.setExposureModeCustom(duration: CMTime(value: 1, timescale: 24), iso: min(d.activeFormat.maxISO, max(d.activeFormat.minISO, Float(800)))) } else { d.exposureMode = .continuousAutoExposure }; d.unlockForConfiguration() } }
     func setZoom(_ f: CGFloat, smooth: Bool = true) { let t = max(0.5, min(3.5, f)); DispatchQueue.main.async { self.zoomFactor = t }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }; let mult: CGFloat = (d.deviceType == .builtInDualWideCamera) ? 2.0 : 1.0; let rawZ = max(d.minAvailableVideoZoomFactor, min(t * mult, min(d.maxAvailableVideoZoomFactor, 7.0))); d.ramp(toVideoZoomFactor: rawZ, withRate: smooth ? 3.2 : 8.0); d.unlockForConfiguration() } }
-    func setFPS(_ fps: Int) { DispatchQueue.main.async { self.targetFPS = fps }; queue.async { guard let d = self.videoDevice else { return }; self.applyFPSLocked(d, fps: fps) } }
+    func setFPS(_ fps: Int) {
+        DispatchQueue.main.async { self.targetFPS = fps }
+        queue.async {
+            guard let d = self.videoDevice else { return }
+            self.applyFPSLocked(d, fps: fps)
+            if let c = self.videoOutput.connection(with: .video), c.isVideoStabilizationSupported {
+                c.preferredVideoStabilizationMode = .cinematicExtended
+            }
+        }
+    }
     private func applyFPSLocked(_ d: AVCaptureDevice, fps: Int) { try? d.lockForConfiguration(); if let bestFmt = d.formats.first(where: { let dim = CMVideoFormatDescriptionGetDimensions($0.formatDescription); return dim.width == 1920 && dim.height == 1080 && $0.isVideoBinned && $0.videoSupportedFrameRateRanges.contains(where: { Int($0.maxFrameRate) >= fps }) }) { d.activeFormat = bestFmt }; if d.activeFormat.videoSupportedFrameRateRanges.contains(where: { Int($0.maxFrameRate) >= fps }) { d.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps)); d.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps)) }; d.unlockForConfiguration() }
     func setExposure(_ ev: Float) { DispatchQueue.main.async { self.exposureBias = ev }; queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); d.setExposureTargetBias(max(d.minExposureTargetBias, min(ev, d.maxExposureTargetBias))); d.unlockForConfiguration() } }
     func focusAt(_ pt: CGPoint) { queue.async { guard let d = self.videoDevice else { return }; try? d.lockForConfiguration(); if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = pt; d.focusMode = .autoFocus }; if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = pt; d.exposureMode = .autoExpose }; d.unlockForConfiguration() } }
